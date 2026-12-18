@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using StajEvrak.Core.Entities;
 using StajEvrak.Core.Interfaces;
 using StajEvrak.Core.Services;
@@ -11,9 +11,9 @@ public class Ek16Report
 {
     public List<ComparisonItem> DocumentComparison { get; set; } = new();
     public List<ComparisonItem> DatasetComparison { get; set; } = new();
-    public List<ValidationIssue> RuleIssues { get; set; } = new();   // 6. bölüm kuralları
-    public List<string> Messages { get; } = new();
-    public List<string> Warnings { get; } = new();
+    public List<string> Messages { get; } = new();   // Hata: belge onaylanmaz
+    public List<string> Warnings { get; } = new();   // Bilgi: onayı engellemez
+    public List<ValidationIssue> RuleIssues { get; set; } = new();   // Doğrulama kuralları (Bölüm 6)
 
     public bool HasErrors => Messages.Any()
                              || DocumentComparison.Any(i => !i.IsMatch)
@@ -28,8 +28,11 @@ public class Ek16Service
     private readonly IEnumerable<IEk16Reader> _readers;
     private readonly IEnumerable<ValidationRule> _rules;
 
-    public Ek16Service(AppDbContext db, DocumentService docs,
-                       IEnumerable<IEk16Reader> readers, IEnumerable<ValidationRule> rules)
+    // Taranmış belgede en az bu kadar alan okunamazsa belge "okunamadı" sayılır
+    private const int MaxUnreadableFields = 8;
+
+    public Ek16Service(AppDbContext db, DocumentService docs, IEnumerable<IEk16Reader> readers,
+                       IEnumerable<ValidationRule> rules)
     {
         _db = db;
         _docs = docs;
@@ -61,6 +64,7 @@ public class Ek16Service
             existing.CopyFrom(input);
         }
 
+        // Statü akışı: (Hatalı → Yüklendi) → İnceleniyor → Hatalı/Eksik veya Onaylandı
         if (doc.Status == DocumentStatus.HataliEksik) doc.ChangeStatus(DocumentStatus.Yuklendi);
         doc.ChangeStatus(DocumentStatus.Inceleniyor);
 
@@ -78,12 +82,25 @@ public class Ek16Service
         // 1) Belgeden okunanlar ile form
         var (extracted, error) = await GetOrExtractAsync(doc);
         if (extracted != null)
+        {
             report.DocumentComparison = Ek16Comparer.CompareWithDocument(manual, extracted);
+
+            if (extracted.ReadByOcr)
+            {
+                int unreadable = report.DocumentComparison.Count(i => i.Expected == Ek16Comparer.Unreadable);
+                if (unreadable >= MaxUnreadableFields)
+                    report.Messages.Add($"Taranmış belgede {unreadable} alan okunamadı. Belgeyi düz, iyi ışıkta ve " +
+                                        "en az 300 dpi tarayıp yeniden yükleyin.");
+                else
+                    report.Warnings.Add("Belge taranmış görüntüden (OCR) okundu. Küçük okuma farkları tolere edildi; " +
+                                        "okunamayan alanlar \"(okunamadı)\" olarak gösterildi.");
+            }
+        }
         else if (error != null)
             report.Messages.Add(error);
         else
-            report.Warnings.Add($"'{doc.Extension}' türündeki belgeler şu an otomatik okunamıyor. " +
-                                "Otomatik karşılaştırma için belgeyi Word (.docx) veya PDF olarak yükleyin.");
+            report.Warnings.Add($"'{doc.Extension}' türündeki belgeler otomatik okunamıyor. " +
+                               "Otomatik karşılaştırma için belgeyi Word (.docx), PDF, JPEG veya PNG olarak yükleyin.");
 
         // 2) Veri seti ile form
         var student = await _db.Students.FindAsync(doc.StudentId);
@@ -96,18 +113,20 @@ public class Ek16Service
         else
             report.DatasetComparison = Ek16Comparer.CompareWithRecord(manual, record);
 
-        // 3) Doğrulama kuralları (çok biçimlilik: her kural kendi Validate'ini çalıştırır)
+        // 3) Doğrulama kuralları (Bölüm 6): her kural kendi kontrolünü yapar
         var ctx = new RuleContext(manual, doc.UploadedAt);
         report.RuleIssues = _rules.SelectMany(r => r.Validate(ctx)).ToList();
 
         return report;
     }
 
+    // Belge bir kez okunur ve sonuç veritabanına kaydedilir; sonraki seferlerde oradan alınır
     private async Task<(Ek16Data? Data, string? Error)> GetOrExtractAsync(Document doc)
     {
         var existing = await GetAsync(doc.Id, DataSource.Extracted);
         if (existing != null) return (existing, null);
 
+        // Çok biçimlilik: uzantıya uyan okuyucu çalışma anında seçilir
         var reader = _readers.FirstOrDefault(r => r.CanRead(doc.Extension));
         if (reader == null) return (null, null);
 

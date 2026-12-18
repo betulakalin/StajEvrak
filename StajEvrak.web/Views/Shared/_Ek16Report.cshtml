@@ -1,4 +1,5 @@
-﻿@using StajEvrak.Core.Validation
+@using StajEvrak.Core.Validation
+@using StajEvrak.Core.Services
 @model StajEvrak.Infrastructure.Services.Ek16Report
 
 <div class="card mb-4">
@@ -24,20 +25,20 @@
         }
 
         <h6>Doğrulama kuralları</h6>
-        @if (!Model.RuleIssues.Any())
-        {
-            <div class="alert alert-success">Tüm doğrulama kuralları sağlandı.</div>
-        }
-        else
+        @if (Model.RuleIssues.Any())
         {
             <ul class="list-group mb-4">
                 @foreach (var i in Model.RuleIssues)
                 {
-                    <li class="list-group-item @(i.Severity == Severity.Error ? "list-group-item-danger" : "list-group-item-warning")">
+                    <li class="list-group-item list-group-item-@(i.Severity == Severity.Error ? "danger" : "warning")">
                         <strong>@i.Rule:</strong> @i.Message
                     </li>
                 }
             </ul>
+        }
+        else
+        {
+            <div class="alert alert-success">Tüm doğrulama kuralları sağlandı.</div>
         }
 
         @if (Model.DocumentComparison.Any())
@@ -48,11 +49,12 @@
                 <tbody>
                     @foreach (var i in Model.DocumentComparison)
                     {
-                        <tr class="@(i.IsMatch ? "" : "table-danger")">
+                        var unreadable = i.Expected == Ek16Comparer.Unreadable;
+                        <tr class="@(i.IsMatch ? (unreadable ? "text-muted" : "") : "table-danger")">
                             <td>@i.Field</td>
                             <td>@(string.IsNullOrWhiteSpace(i.Expected) ? "(boş)" : i.Expected)</td>
                             <td>@(string.IsNullOrWhiteSpace(i.Actual) ? "(boş)" : i.Actual)</td>
-                            <td>@(i.IsMatch ? "✓" : "✗")</td>
+                            <td>@(unreadable ? "–" : i.IsMatch ? "✓" : "✗")</td>
                         </tr>
                     }
                 </tbody>

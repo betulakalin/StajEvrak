@@ -8,6 +8,7 @@ using StajEvrak.Infrastructure.Services;
 using StajEvrak.Infrastructure.Dataset;
 using StajEvrak.Infrastructure.Files;
 using StajEvrak.Infrastructure.Readers;
+using StajEvrak.Infrastructure.Ocr;
 using StajEvrak.Core.Validation;
 namespace StajEvrak.web
 {
@@ -33,6 +34,13 @@ namespace StajEvrak.web
                 Path.Combine(builder.Environment.ContentRootPath, "App_Data", "uploads")));
             builder.Services.AddScoped<IEk16Reader, DocxEk16Reader>();
             builder.Services.AddScoped<IEk16Reader, PdfEk16Reader>();
+            builder.Services.AddScoped<IEk16Reader, ImageEk16Reader>();
+
+            // OCR motoru: tek nesne (Singleton). Dil dosyası: StajEvrak.web/tessdata/tur.traineddata
+            builder.Services.AddSingleton<IOcrEngine>(_ =>
+                new TesseractOcrEngine(Path.Combine(builder.Environment.ContentRootPath, "tessdata")));
+
+            // Doğrulama kuralları (Bölüm 6)
             builder.Services.AddScoped<ValidationRule, NationalIdRule>();
             builder.Services.AddScoped<ValidationRule, ContactRule>();
             builder.Services.AddScoped<ValidationRule, AddressRule>();
@@ -40,6 +48,7 @@ namespace StajEvrak.web
             builder.Services.AddScoped<ValidationRule, SubmissionDeadlineRule>();
             builder.Services.AddScoped<ValidationRule, WorkDaysRule>();
             builder.Services.AddScoped<ValidationRule, EngineerCountRule>();
+
             builder.Services.AddScoped<Ek16Service>();
             builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
                 .AddCookie(o =>

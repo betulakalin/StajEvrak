@@ -1,4 +1,4 @@
-﻿namespace StajEvrak.Core.Entities;
+namespace StajEvrak.Core.Entities;
 
 public class Ek16Data
 {
@@ -6,6 +6,9 @@ public class Ek16Data
     public int DocumentId { get; set; }
     public Document Document { get; set; } = null!;
     public DataSource Source { get; set; }
+
+    // Belge taranmış görüntüden (OCR) mi okundu? Öyleyse karşılaştırma toleranslı yapılır.
+    public bool ReadByOcr { get; set; }
 
     // Öğrenci bilgileri
     public string? FullName { get; set; }
@@ -19,13 +22,13 @@ public class Ek16Data
     public string? Address { get; set; }
     public string? AcademicTerm { get; set; }
     public int? PreviousInternshipDays { get; set; }
-    public string? HealthStatus { get; set; }
+    public string? HealthStatus { get; set; }          // Ek-16'daki kutucuk numarası: "1" - "6"
 
     // Staj bilgileri
     public DateTime? InternshipStart { get; set; }
     public DateTime? InternshipEnd { get; set; }
     public int? WorkDaysCount { get; set; }
-    public string? SelectedWorkDays { get; set; }      // Öğrencinin seçtiği günler: "1,2,3,4,5" (Pazartesi=1 ... Pazar=0)
+    public string? SelectedWorkDays { get; set; }      // "1,2,3,4,5" (Pazartesi=1 ... Pazar=0)
 
     // İşyeri bilgileri
     public string? CompanyName { get; set; }
@@ -34,7 +37,7 @@ public class Ek16Data
     public string? CompanyFax { get; set; }
     public string? CompanyEmail { get; set; }
     public int? EngineerCount { get; set; }
-    public string? EngineerDepartment { get; set; }    // Mühendis sayısı 5'ten azsa istenir
+    public string? EngineerDepartment { get; set; }    // Mühendis sayısı 5'ten azsa sorulur
 
     public void CopyFrom(Ek16Data o)
     {

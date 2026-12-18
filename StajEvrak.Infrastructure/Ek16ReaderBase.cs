@@ -1,16 +1,20 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using StajEvrak.Core.Entities;
 using StajEvrak.Core.Interfaces;
+using StajEvrak.Core.Services;
 
 namespace StajEvrak.Infrastructure.Readers;
 
-// Word ve PDF okuyucularının ortak kısmı: etiketlerden değerleri alıp Ek16Data'ya çevirmek
+// Word, PDF ve görüntü okuyucularının ortak kısmı: etiketlerden değerleri alıp Ek16Data'ya çevirmek
 public abstract class Ek16ReaderBase : IEk16Reader
 {
     private static readonly CultureInfo Tr = new("tr-TR");
     private static readonly string[] DateFormats =
         { "dd.MM.yyyy", "d.M.yyyy", "dd/MM/yyyy", "d/M/yyyy", "yyyy-MM-dd" };
+
+    // Alt sınıf belgeyi OCR ile okuduysa true yapar → OCR'a özgü düzeltmeler uygulanır
+    protected bool UsedOcr { get; set; }
 
     public abstract bool CanRead(string extension);
 
@@ -19,6 +23,7 @@ public abstract class Ek16ReaderBase : IEk16Reader
 
     public Ek16Data Read(Stream stream)
     {
+        UsedOcr = false;
         var (s, c) = ReadFields(stream);
 
         // "10000000146 / T.C." → kimlik no + uyruk
@@ -34,7 +39,7 @@ public abstract class Ek16ReaderBase : IEk16Reader
         // Sağlık statüsü: işaretli kutucuk "2-☒" gibi görünür (elle "2- X" yazılmış da olabilir)
         var health = Regex.Match(s("SAĞLIK YARDIM") ?? "", @"(\d)\s*-\s*[☒Xx✓✔]");
 
-        return new Ek16Data
+        var data = new Ek16Data
         {
             Source = DataSource.Extracted,
 
@@ -61,15 +66,95 @@ public abstract class Ek16ReaderBase : IEk16Reader
             InternshipEnd = ParseDate(c("STAJ BİTİŞ TARİHİ")),
             WorkDaysCount = ParseInt(c("STAJ GÜN SAYISI"))
         };
+
+        if (UsedOcr) FixOcrReading(data, s, c);
+        return data;
+    }
+
+    // OCR'ın tipik hatalarını düzeltir
+    private static void FixOcrReading(Ek16Data d, Func<string, string?> s, Func<string, string?> c)
+    {
+        d.ReadByOcr = true;
+
+        // '@' işareti OCR'da "©" veya "(d" olarak okunabiliyor; e-posta ile telefonu kendimiz ayırıyoruz
+        var raw = FixAtSign(s("E-POSTA"));
+        if (raw != null)
+        {
+            var emailPart = raw;
+            var phonePart = Regex.Match(raw, @"[^\s\d/]?\d[\d\s]*$");   // Sondaki rakam grubu = telefon
+            if (phonePart.Success && Digits(phonePart.Value).Length >= 10)
+            {
+                d.Phone = FormatPhone(phonePart.Value);
+                emailPart = raw[..phonePart.Index];
+            }
+            emailPart = CutEmail(emailPart.Replace(" ", "").Trim('/', ',', ';'));
+            d.Email = emailPart.Length > 0 ? emailPart : null;
+        }
+
+        var companyEmail = FixAtSign(c("E-POSTA ADRESİ"))?.Replace(" ", "");
+        d.CompanyEmail = companyEmail == null ? null : CutEmail(companyEmail);
+        d.CompanyPhone = FormatPhone(c("TELEFON NO"));
+        d.CompanyFax = FormatPhone(c("FAX NO"));
+
+        // Kutucuk işaretleri OCR ile güvenilir okunamıyor
+        d.HealthStatus = null;
+
+        // Rakamı yanlış okunmuş kimlik no (kontrol hanesi tutmuyor) karşılaştırılmasın → "okunamadı"
+        if (d.NationalId != null && !d.NationalId.StartsWith("99") && !IsValidTcNo(d.NationalId))
+            d.NationalId = null;
+
+        // "T.C." gibi kısa yazılar OCR'da bozuk okunabiliyor ("BG.", "17 iLe"):
+        // uyruk kısa okunduysa ve kimlik no geçerli bir T.C. numarasıysa "T.C." kabul et, değilse okunamadı say
+        bool foreign = d.NationalId?.StartsWith("99") ?? false;
+        if (!foreign && TextSimilarity.Fold(d.Nationality).Length <= 5)
+            d.Nationality = d.NationalId != null ? "T.C." : null;
+    }
+
+    // T.C. kimlik no algoritması: 10. hane = ((tekler*7) - çiftler) mod 10, 11. hane = ilk 10 hanenin toplamı mod 10
+    private static bool IsValidTcNo(string id)
+    {
+        if (id.Length != 11 || id[0] == '0' || !id.All(char.IsDigit)) return false;
+        var n = id.Select(ch => ch - '0').ToArray();
+        int odd = n[0] + n[2] + n[4] + n[6] + n[8];
+        int even = n[1] + n[3] + n[5] + n[7];
+        int d10 = ((odd * 7 - even) % 10 + 10) % 10;
+        int d11 = n.Take(10).Sum() % 10;
+        return n[9] == d10 && n[10] == d11;
+    }
+
+    // E-postanın ".com", ".com.tr" gibi uzantısından sonrasını atar (yan hücreden taşan yazılar)
+    private static string CutEmail(string s)
+    {
+        var m = Regex.Match(s, @"^.*?\.(com|net|org|edu|gov|info|biz)(\.tr)?", RegexOptions.IgnoreCase);
+        return m.Success ? m.Value : s;
+    }
+
+    private static string? FixAtSign(string? s) =>
+        s == null ? null : Regex.Replace(s, @"©|®|\([da@]", "@");
+
+    private static string Digits(string? s) => new((s ?? "").Where(char.IsDigit).ToArray());
+
+    // Rakamların son 10 hanesinden "+90 xxx xxx xx xx" üretir ("*90", "490" gibi okuma hatalarını düzeltir)
+    private static string? FormatPhone(string? s)
+    {
+        var d = Digits(s);
+        if (d.Length < 10) return null;
+        d = d[^10..];
+        return $"+90 {d[..3]} {d[3..6]} {d[6..8]} {d[8..]}";
     }
 
     // Büyük/küçük harf, boşluk ve noktalama farkını yok sayar
     protected static string Normalize(string? s) =>
         new string((s ?? "").ToUpper(Tr).Where(char.IsLetterOrDigit).ToArray());
 
-    private static DateTime? ParseDate(string? s) =>
-        DateTime.TryParseExact(s, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+    private static DateTime? ParseDate(string? s)
+    {
+        // OCR tarihin yanına fazladan karakter ekleyebilir: içindeki ilk tarih kalıbını al
+        var m = Regex.Match(s ?? "", @"\d{1,2}[./]\d{1,2}[./]\d{4}|\d{4}-\d{2}-\d{2}");
+        var text = m.Success ? m.Value : s;
+        return DateTime.TryParseExact(text, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
             ? d : null;
+    }
 
     private static int? ParseInt(string? s)
     {

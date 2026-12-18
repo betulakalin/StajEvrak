@@ -1,4 +1,6 @@
-﻿using UglyToad.PdfPig;
+using StajEvrak.Core.Interfaces;
+using StajEvrak.Infrastructure.Ocr;
+using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 
@@ -15,6 +17,10 @@ public class PdfEk16Reader : Ek16ReaderBase
 
     private record PdfWord(string Text, Box Box);
 
+    private readonly IOcrEngine _ocr;
+
+    public PdfEk16Reader(IOcrEngine ocr) => _ocr = ocr;
+
     public override bool CanRead(string extension) => extension == ".pdf";
 
     protected override (Func<string, string?> Student, Func<string, string?> Company) ReadFields(Stream stream)
@@ -27,8 +33,9 @@ public class PdfEk16Reader : Ek16ReaderBase
                                                      w.BoundingBox.Bottom, w.BoundingBox.Top)))
             .ToList();
 
+        // Metin yoksa taranmış PDF'tir: sayfadaki görüntüyü OCR ile oku
         if (words.Count == 0)
-            throw new InvalidDataException("PDF'te metin bulunamadı (taranmış belge olabilir). Taranmış belgeler finalde OCR ile okunacak.");
+            return ReadScanned(page);
 
         var (vertical, horizontal) = ReadLines(page);
         double pageWidth = page.Width;
@@ -46,6 +53,21 @@ public class PdfEk16Reader : Ek16ReaderBase
             ValueOf(words, vertical, horizontal, pageWidth, label, companyHeader.B, employerHeader.T);
 
         return (student, company);
+    }
+
+    // Taranmış PDF: sayfadaki en büyük görüntüyü (taranan sayfa) çıkarıp OCR'a verir
+    private (Func<string, string?> Student, Func<string, string?> Company) ReadScanned(Page page)
+    {
+        var image = page.GetImages()
+            .OrderByDescending(i => i.Bounds.Width * i.Bounds.Height)
+            .FirstOrDefault()
+            ?? throw new InvalidDataException("PDF'te ne metin ne de taranmış görüntü bulundu.");
+
+        // Tarayıcılar sayfayı genelde JPEG olarak gömer; RawBytes o zaman doğrudan JPEG dosyasıdır
+        byte[] bytes = image.TryGetPng(out var png) ? png : image.RawBytes.ToArray();
+
+        UsedOcr = true;
+        return OcrFormParser.Parse(bytes, _ocr);
     }
 
     // Tablo çizgilerini dikey ve yatay olarak ayırır

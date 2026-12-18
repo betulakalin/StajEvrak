@@ -121,6 +121,9 @@ namespace StajEvrak.Infrastructure.Migrations
                     b.Property<int?>("PreviousInternshipDays")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("ReadByOcr")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SelectedWorkDays")
                         .HasColumnType("TEXT");
 
