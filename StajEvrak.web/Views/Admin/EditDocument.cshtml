@@ -1,0 +1,26 @@
+@model StajEvrak.web.Models.DocumentDetailsViewModel
+@{
+    ViewData["Title"] = "Belge Bilgilerini Düzenle";
+    var badge = StajEvrak.web.Models.StatusDisplay.Get(Model.Document.Status);
+}
+
+<h2>Bilgileri Düzenle: @Model.Document.OriginalFileName</h2>
+<p>
+    Öğrenci: <strong>@Model.Document.Student.Username</strong> (@Model.Document.Student.StudentNo) |
+    Durum: <span class="badge @badge.Css">@badge.Text</span>
+</p>
+
+<div class="alert alert-warning">
+    Admin olarak yaptığınız değişiklik belgenin statüsünü değiştirmez.
+    Kaydettikten sonra belge detayında kontrol raporu yeni bilgilerle yeniden hesaplanır.
+</div>
+
+<form asp-action="EditDocument" asp-route-id="@Model.Document.Id" method="post"
+      onsubmit="var b = this.querySelector('button[type=submit]'); if (b) b.disabled = true;">
+    <div asp-validation-summary="All" class="text-danger mb-3"></div>
+
+    <partial name="_Ek16FormFields" for="Form" />
+
+    <button type="submit" class="btn btn-primary mt-4">Kaydet</button>
+    <a asp-action="DocumentDetails" asp-route-id="@Model.Document.Id" class="btn btn-outline-secondary mt-4">Vazgeç</a>
+</form>

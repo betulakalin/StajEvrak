@@ -50,6 +50,17 @@ namespace StajEvrak.web
             builder.Services.AddScoped<ValidationRule, EngineerCountRule>();
 
             builder.Services.AddScoped<Ek16Service>();
+            builder.Services.AddScoped<ReportService>();
+
+            // Ek-17 şablonu: StajEvrak.web/Templates/ek-17.xlsx
+            builder.Services.AddScoped(sp => new Ek17Service(
+                sp.GetRequiredService<AppDbContext>(),
+                Path.Combine(builder.Environment.ContentRootPath, "Templates", "ek-17.xlsx")));
+
+            // Google Form: ayarlar App_Data/googleform.json'da, gönderim HttpClient ile
+            builder.Services.AddSingleton(new GoogleFormStore(
+                Path.Combine(builder.Environment.ContentRootPath, "App_Data", "googleform.json")));
+            builder.Services.AddHttpClient<GoogleFormService>();
             builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
                 .AddCookie(o =>
                 {

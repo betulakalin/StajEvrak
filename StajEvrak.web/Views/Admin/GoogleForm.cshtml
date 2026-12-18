@@ -1,0 +1,62 @@
+@using StajEvrak.Core.Services
+@model StajEvrak.web.Models.GoogleFormPageViewModel
+@{
+    ViewData["Title"] = "Google Form Ayarları";
+    var s = Model.Settings;
+}
+
+<h2 class="mb-3">Google Form Ayarları</h2>
+
+@if (TempData["Message"] != null)
+{
+    <div class="alert alert-success">@TempData["Message"]</div>
+}
+
+<p>
+    Belge <strong>Tamamlandı</strong> statüsüne geçince öğrencinin Ek-17 bilgileri (+ öğrenci no, telefon, e-posta)
+    bu forma otomatik olarak gönderilir.
+</p>
+
+<div class="card card-body mb-4">
+    <h5>Form bağlantısı</h5>
+    <ol class="small text-muted">
+        <li>Google Form'da sağ üstteki <strong>⋮</strong> → <strong>Önceden doldurulmuş bağlantı al</strong>.</li>
+        <li>Sorulara sırasıyla <code>a</code>, <code>b</code>, <code>c</code> ... yazın → <strong>Bağlantı al</strong> → <strong>Bağlantıyı kopyala</strong>.</li>
+        <li>Linki aşağıya yapıştırın. Sistem linki doğrulayıp her sorunun numarasını çıkarır.</li>
+    </ol>
+
+    @if (Model.Error != null)
+    {
+        <div class="alert alert-danger">@Model.Error</div>
+    }
+
+    <form asp-action="GoogleForm" method="post">
+        <textarea name="prefilledUrl" class="form-control mb-2" rows="3"
+                  placeholder="https://docs.google.com/forms/d/e/.../viewform?usp=pp_url&entry.123=a&...">@Model.Url</textarea>
+        <button type="submit" class="btn btn-primary">Doğrula ve Kaydet</button>
+    </form>
+</div>
+
+@if (s == null)
+{
+    <div class="alert alert-warning">Henüz bir Google Form bağlanmadı.</div>
+}
+else
+{
+    <h5>Kayıtlı form</h5>
+    <p class="mb-1">Form kimliği: <code>@s.FormId</code></p>
+    <p class="mb-3 text-muted small">Kaydedilme: @s.SavedAt.ToString("dd.MM.yyyy HH:mm")</p>
+
+    <table class="table table-sm table-bordered" style="max-width: 600px">
+        <thead><tr><th>#</th><th>Soru</th><th>Alan</th></tr></thead>
+        <tbody>
+            @for (int i = 0; i < Ek17Row.FormQuestions.Length && i < s.EntryIds.Count; i++)
+            {
+                <tr><td>@(i + 1)</td><td>@Ek17Row.FormQuestions[i]</td><td><code>entry.@(s.EntryIds[i])</code></td></tr>
+            }
+        </tbody>
+    </table>
+    <a href="@(s.PrefilledUrl.Split('?')[0])" target="_blank" class="btn btn-outline-primary btn-sm">Formu aç</a>
+}
+
+<a asp-action="Index" class="btn btn-outline-secondary btn-sm">Geri</a>

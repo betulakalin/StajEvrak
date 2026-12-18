@@ -1,4 +1,4 @@
-﻿@model StajEvrak.web.Models.DocumentDetailsViewModel
+@model StajEvrak.web.Models.DocumentDetailsViewModel
 @{
     ViewData["Title"] = "Belge Detayı";
     var badge = StajEvrak.web.Models.StatusDisplay.Get(Model.Document.Status);
@@ -27,68 +27,7 @@
     <div asp-validation-summary="All" class="text-danger mb-3"></div>
 
     <fieldset @(Model.CanEdit ? "" : "disabled")>
-        <h5 class="mt-2">Öğrenci Bilgileri</h5>
-        <div class="row g-3">
-            <div class="col-md-6"><label asp-for="Form.FullName" class="form-label"></label><input asp-for="Form.FullName" class="form-control" /></div>
-            <div class="col-md-6"><label asp-for="Form.NationalId" class="form-label"></label><input asp-for="Form.NationalId" class="form-control" /></div>
-            <div class="col-md-4"><label asp-for="Form.Nationality" class="form-label"></label><input asp-for="Form.Nationality" class="form-control" placeholder="T.C." /></div>
-            <div class="col-md-4"><label asp-for="Form.StudentNo" class="form-label"></label><input asp-for="Form.StudentNo" class="form-control" /></div>
-            <div class="col-md-4"><label asp-for="Form.BirthDate" class="form-label"></label><input asp-for="Form.BirthDate" class="form-control" /></div>
-            <div class="col-md-6"><label asp-for="Form.Department" class="form-label"></label><input asp-for="Form.Department" class="form-control" /></div>
-            <div class="col-md-6"><label asp-for="Form.AcademicTerm" class="form-label"></label><input asp-for="Form.AcademicTerm" class="form-control" placeholder="2026-2027 Bahar" /></div>
-            <div class="col-md-6"><label asp-for="Form.Email" class="form-label"></label><input asp-for="Form.Email" class="form-control" /></div>
-            <div class="col-md-6"><label asp-for="Form.Phone" class="form-label"></label><input asp-for="Form.Phone" class="form-control" placeholder="+90 5xx xxx xx xx" /></div>
-            <div class="col-12"><label asp-for="Form.Address" class="form-label"></label><input asp-for="Form.Address" class="form-control" placeholder="Mahalle, Cadde/Sokak, Bina No, Daire No, İlçe/İl" /></div>
-            <div class="col-md-4"><label asp-for="Form.PreviousInternshipDays" class="form-label"></label><input asp-for="Form.PreviousInternshipDays" class="form-control" /></div>
-            <div class="col-md-8">
-                <label asp-for="Form.HealthStatus" class="form-label"></label>
-                <select asp-for="Form.HealthStatus" class="form-select">
-                    <option value="">Seçin</option>
-                    <option value="1">1 - Genel Sağlık Sigortası kapsamındayım</option>
-                    <option value="2">2 - Anne-Baba üzerinden sağlık yardımı almaktayım</option>
-                    <option value="3">3 - SSK'ya tabi çalıştığımdan kendi sağlık yardımım var</option>
-                    <option value="4">4 - Bağ-Kur'a tabi çalıştığımdan kendi sağlık yardımım var</option>
-                    <option value="5">5 - Emekli Sandığı'na tabi çalıştığımdan kendi sağlık yardımım var</option>
-                    <option value="6">6 - Herhangi bir sosyal güvencem yok</option>
-                </select>
-            </div>
-        </div>
-
-        <h5 class="mt-4">Staj Bilgileri</h5>
-        <div class="row g-3">
-            <div class="col-md-4"><label asp-for="Form.InternshipStart" class="form-label"></label><input asp-for="Form.InternshipStart" class="form-control" /></div>
-            <div class="col-md-4"><label asp-for="Form.InternshipEnd" class="form-label"></label><input asp-for="Form.InternshipEnd" class="form-control" /></div>
-            <div class="col-md-4"><label asp-for="Form.WorkDaysCount" class="form-label"></label><input asp-for="Form.WorkDaysCount" class="form-control" /></div>
-            <div class="col-12">
-                <label class="form-label d-block">Staj Yapılacak Günler</label>
-                @foreach (var (day, name) in new[] {
-                    (DayOfWeek.Monday, "Pazartesi"), (DayOfWeek.Tuesday, "Salı"), (DayOfWeek.Wednesday, "Çarşamba"),
-                    (DayOfWeek.Thursday, "Perşembe"), (DayOfWeek.Friday, "Cuma"),
-                    (DayOfWeek.Saturday, "Cumartesi"), (DayOfWeek.Sunday, "Pazar") })
-                {
-                    <div class="form-check form-check-inline">
-                        <input class="form-check-input" type="checkbox" name="Form.WorkDays" value="@day"
-                               id="day-@day" checked="@Model.Form.WorkDays.Contains(day)" />
-                        <label class="form-check-label" for="day-@day">@name</label>
-                    </div>
-                }
-            </div>
-        </div>
-
-        <h5 class="mt-4">İşyeri Bilgileri</h5>
-        <div class="row g-3">
-            <div class="col-md-6"><label asp-for="Form.CompanyName" class="form-label"></label><input asp-for="Form.CompanyName" class="form-control" /></div>
-            <div class="col-md-6"><label asp-for="Form.CompanyEmail" class="form-label"></label><input asp-for="Form.CompanyEmail" class="form-control" /></div>
-            <div class="col-12"><label asp-for="Form.CompanyAddress" class="form-label"></label><input asp-for="Form.CompanyAddress" class="form-control" /></div>
-            <div class="col-md-4"><label asp-for="Form.CompanyPhone" class="form-label"></label><input asp-for="Form.CompanyPhone" class="form-control" /></div>
-            <div class="col-md-4"><label asp-for="Form.CompanyFax" class="form-label"></label><input asp-for="Form.CompanyFax" class="form-control" /></div>
-            <div class="col-md-4"><label asp-for="Form.EngineerCount" class="form-label"></label><input asp-for="Form.EngineerCount" class="form-control" /></div>
-            <div class="col-12" id="engDeptBox">
-                <div class="alert alert-warning mb-2">Mühendis sayısı 5'ten az. Mühendisin mezun olduğu bölümü yazınız.</div>
-                <label asp-for="Form.EngineerDepartment" class="form-label"></label>
-                <input asp-for="Form.EngineerDepartment" class="form-control" />
-            </div>
-        </div>
+        <partial name="_Ek16FormFields" for="Form" />
 
         @if (Model.CanEdit)
         {
@@ -98,16 +37,3 @@
 </form>
 
 <a asp-action="Documents" class="btn btn-outline-secondary mt-3">Belgelerime Dön</a>
-<script>
-    // Mühendis sayısı 1-4 ise bölüm kutusunu göster
-    (function () {
-        const count = document.getElementById('Form_EngineerCount');
-        const box = document.getElementById('engDeptBox');
-        function toggle() {
-            const n = parseInt(count.value);
-            box.style.display = (n >= 1 && n < 5) ? '' : 'none';
-        }
-        count.addEventListener('input', toggle);
-        toggle();
-    })();
-</script>

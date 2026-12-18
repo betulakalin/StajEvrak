@@ -1,0 +1,132 @@
+@using System.Globalization
+@using StajEvrak.Infrastructure.Services
+@model ReportStatistics
+@{
+    ViewData["Title"] = "Raporlar";
+
+    // CSS genişliği için nokta ile yazılmalı ("12.5%"); Türkçe kültür virgül koyar
+    string Pct(int count, int total) =>
+        (total == 0 ? 0 : 100.0 * count / total).ToString("0.#", CultureInfo.InvariantCulture);
+}
+
+<h2 class="mb-4">Raporlar ve İstatistikler</h2>
+
+@* ---------- Özet kartları ---------- *@
+<div class="row g-3 mb-4">
+    <div class="col-md-2"><div class="card text-center h-100"><div class="card-body">
+        <div class="fs-2 fw-bold">@Model.TotalDocuments</div><div class="text-muted">Toplam belge</div>
+    </div></div></div>
+    <div class="col-md-2"><div class="card text-center h-100"><div class="card-body">
+        <div class="fs-2 fw-bold">@Model.StudentsWithDocument / @Model.TotalStudents</div><div class="text-muted">Belge yükleyen öğrenci</div>
+    </div></div></div>
+    <div class="col-md-2"><div class="card text-center h-100"><div class="card-body">
+        <div class="fs-2 fw-bold">@Model.CompletedStudents</div><div class="text-muted">Süreci tamamlanan öğrenci</div>
+    </div></div></div>
+    <div class="col-md-2"><div class="card text-center h-100"><div class="card-body">
+        <div class="fs-2 fw-bold">@(Model.ApprovalRate?.ToString("0") ?? "–")%</div><div class="text-muted">Onay oranı</div>
+    </div></div></div>
+    <div class="col-md-2"><div class="card text-center h-100"><div class="card-body">
+        <div class="fs-2 fw-bold">@(Model.AverageWorkDays?.ToString("0.#") ?? "–")</div><div class="text-muted">Ortalama staj günü</div>
+    </div></div></div>
+    <div class="col-md-2"><div class="card text-center h-100"><div class="card-body">
+        <div class="fs-2 fw-bold">@Model.OcrDocuments</div><div class="text-muted">Taranmış (OCR) belge</div>
+    </div></div></div>
+</div>
+
+<div class="row g-4">
+    @* ---------- Statü dağılımı ---------- *@
+    <div class="col-md-6">
+        <div class="card h-100"><div class="card-body">
+            <h5>Statülere göre belgeler</h5>
+            @foreach (var s in Model.ByStatus)
+            {
+                <div class="d-flex justify-content-between"><span>@s.Name</span><span>@s.Count</span></div>
+                <div class="progress mb-2" style="height: 10px">
+                    <div class="progress-bar" style="width: @Pct(s.Count, Model.TotalDocuments)%"></div>
+                </div>
+            }
+        </div></div>
+    </div>
+
+    @* ---------- Bölümler ---------- *@
+    <div class="col-md-6">
+        <div class="card h-100"><div class="card-body">
+            <h5>Bölümlere göre belgeler</h5>
+            @if (!Model.ByDepartment.Any()) { <p class="text-muted">Veri yok.</p> }
+            @foreach (var d in Model.ByDepartment)
+            {
+                <div class="d-flex justify-content-between">
+                    <a asp-action="Documents" asp-route-Department="@d.Name">@d.Name</a><span>@d.Count</span>
+                </div>
+                <div class="progress mb-2" style="height: 10px">
+                    <div class="progress-bar bg-info" style="width: @Pct(d.Count, Model.TotalDocuments)%"></div>
+                </div>
+            }
+        </div></div>
+    </div>
+
+    @* ---------- Firmalar ---------- *@
+    <div class="col-md-6">
+        <div class="card h-100"><div class="card-body">
+            <h5>En çok staj yapılan firmalar (ilk 10)</h5>
+            @if (!Model.ByCompany.Any()) { <p class="text-muted">Veri yok.</p> }
+            else
+            {
+                <table class="table table-sm mb-0">
+                    <tbody>
+                        @foreach (var c in Model.ByCompany)
+                        {
+                            <tr>
+                                <td><a asp-action="Documents" asp-route-Search="@c.Name">@c.Name</a></td>
+                                <td class="text-end">@c.Count</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div></div>
+    </div>
+
+    @* ---------- Staj başlangıç ayları ---------- *@
+    <div class="col-md-6">
+        <div class="card h-100"><div class="card-body">
+            <h5>Staj başlangıç aylarına göre</h5>
+            @if (!Model.ByInternshipMonth.Any()) { <p class="text-muted">Veri yok.</p> }
+            @foreach (var m in Model.ByInternshipMonth)
+            {
+                <div class="d-flex justify-content-between"><span>@m.Name</span><span>@m.Count</span></div>
+                <div class="progress mb-2" style="height: 10px">
+                    <div class="progress-bar bg-success" style="width: @Pct(m.Count, Model.TotalDocuments)%"></div>
+                </div>
+            }
+        </div></div>
+    </div>
+
+    @* ---------- Dosya türleri ve girişler ---------- *@
+    <div class="col-md-6">
+        <div class="card h-100"><div class="card-body">
+            <h5>Dosya türleri</h5>
+            <table class="table table-sm mb-0">
+                <tbody>
+                    @foreach (var t in Model.ByFileType)
+                    {
+                        <tr><td>@t.Name</td><td class="text-end">@t.Count</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div></div>
+    </div>
+    <div class="col-md-6">
+        <div class="card h-100"><div class="card-body">
+            <h5>Son 7 gündeki girişler</h5>
+            <p class="mb-1">Başarılı: <strong>@Model.SuccessfulLoginsLastWeek</strong></p>
+            <p class="mb-3">Başarısız: <strong class="text-danger">@Model.FailedLoginsLastWeek</strong></p>
+            <a asp-action="LoginLogs" class="btn btn-sm btn-outline-primary">Giriş loglarına git</a>
+        </div></div>
+    </div>
+</div>
+
+<div class="mt-4">
+    <a asp-action="ExportDocuments" class="btn btn-success">Tüm Belgeleri Excel'e Aktar</a>
+    <a asp-action="Index" class="btn btn-outline-secondary">Geri</a>
+</div>

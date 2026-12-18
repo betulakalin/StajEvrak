@@ -71,6 +71,38 @@ public class Ek16Service
         var report = await BuildReportAsync(doc, input);
         doc.ChangeStatus(report.HasErrors ? DocumentStatus.HataliEksik : DocumentStatus.Onaylandi);
 
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            // Aynı form iki kez gönderildiyse (ör. "Kaydet"e çift tıklama) ilk istek zaten kaydetmiştir
+            return new OperationResult(false, "Form aynı anda iki kez gönderildi. Sayfayı yenileyip sonucu kontrol edin.");
+        }
+        return new OperationResult(true);
+    }
+
+    // Admin, Tamamlandı dahil her belgenin bilgilerini düzeltebilir (forum 3. soru).
+    // Statü değişmez; düzeltilmiş bilgilerin kontrol raporu belge detayında yeniden hesaplanır.
+    public async Task<OperationResult> SaveByAdminAsync(int documentId, Ek16Data input)
+    {
+        var doc = await _db.Documents.FindAsync(documentId);
+        if (doc == null)
+            return new OperationResult(false, "Belge bulunamadı.");
+
+        var existing = await GetAsync(documentId, DataSource.Manual);
+        if (existing == null)
+        {
+            input.DocumentId = documentId;
+            input.Source = DataSource.Manual;
+            _db.Ek16Data.Add(input);
+        }
+        else
+        {
+            existing.CopyFrom(input);
+        }
+
         await _db.SaveChangesAsync();
         return new OperationResult(true);
     }
@@ -133,23 +165,21 @@ public class Ek16Service
         var (_, path) = await _docs.GetFileAsync(doc.Id);
         if (!File.Exists(path)) return (null, "Belge dosyası sunucuda bulunamadı.");
 
+        Ek16Data data;
         try
         {
-            Ek16Data data;
-            await using (var fs = File.OpenRead(path))
-            {
-                data = reader.Read(fs);
-            }
-
-            data.DocumentId = doc.Id;
-            data.Source = DataSource.Extracted;
-            _db.Ek16Data.Add(data);
-            await _db.SaveChangesAsync();
-            return (data, null);
+            await using var fs = File.OpenRead(path);
+            data = reader.Read(fs);
         }
         catch (Exception ex)
         {
             return (null, "Belge okunamadı: " + ex.Message);
         }
+
+        data.DocumentId = doc.Id;
+        data.Source = DataSource.Extracted;
+        _db.Ek16Data.Add(data);
+        await _db.SaveChangesAsync();
+        return (data, null);
     }
 }

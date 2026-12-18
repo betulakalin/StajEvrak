@@ -1,4 +1,4 @@
-﻿@{
+@{
     ViewData["Title"] = "Admin Paneli";
 }
 
@@ -36,7 +36,7 @@
         <div class="card h-100">
             <div class="card-body">
                 <h5>Tüm Belgeler</h5>
-                <p>Öğrencilerin yüklediği bütün belgeler.</p>
+                <p>Bütün belgeler: filtreler, Excel ve Ek-17 oluşturma.</p>
                 <a asp-action="Documents" class="btn btn-primary">Aç</a>
             </div>
         </div>
@@ -47,6 +47,24 @@
                 <h5>Tamamlanan Belgeler</h5>
                 <p>Tamamlandı statüsündeki belgeler.</p>
                 <a asp-action="Documents" asp-route-status="Tamamlandi" class="btn btn-primary">Aç</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5>Raporlar</h5>
+                <p>İstatistikler: statü, bölüm, firma, staj ayları; Excel'e aktarma.</p>
+                <a asp-action="Reports" class="btn btn-primary">Aç</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5>Google Form Ayarları</h5>
+                <p>Tamamlanan belgelerin gönderileceği Google Form'u bağla.</p>
+                <a asp-action="GoogleForm" class="btn btn-primary">Aç</a>
             </div>
         </div>
     </div>
