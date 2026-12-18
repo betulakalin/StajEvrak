@@ -23,7 +23,7 @@
     <partial name="_Ek16Report" model="Model.Report" />
 }
 
-<form asp-action="Details" asp-route-id="@Model.Document.Id" method="post">
+<form asp-action="Details" asp-route-id="@Model.Document.Id" method="post" onsubmit="var b = this.querySelector('button[type=submit], button:not([type])'); if (b) b.disabled = true;">
     <div asp-validation-summary="All" class="text-danger mb-3"></div>
 
     <fieldset @(Model.CanEdit ? "" : "disabled")>
@@ -59,6 +59,20 @@
             <div class="col-md-4"><label asp-for="Form.InternshipStart" class="form-label"></label><input asp-for="Form.InternshipStart" class="form-control" /></div>
             <div class="col-md-4"><label asp-for="Form.InternshipEnd" class="form-label"></label><input asp-for="Form.InternshipEnd" class="form-control" /></div>
             <div class="col-md-4"><label asp-for="Form.WorkDaysCount" class="form-label"></label><input asp-for="Form.WorkDaysCount" class="form-control" /></div>
+            <div class="col-12">
+                <label class="form-label d-block">Staj Yapılacak Günler</label>
+                @foreach (var (day, name) in new[] {
+                    (DayOfWeek.Monday, "Pazartesi"), (DayOfWeek.Tuesday, "Salı"), (DayOfWeek.Wednesday, "Çarşamba"),
+                    (DayOfWeek.Thursday, "Perşembe"), (DayOfWeek.Friday, "Cuma"),
+                    (DayOfWeek.Saturday, "Cumartesi"), (DayOfWeek.Sunday, "Pazar") })
+                {
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="checkbox" name="Form.WorkDays" value="@day"
+                               id="day-@day" checked="@Model.Form.WorkDays.Contains(day)" />
+                        <label class="form-check-label" for="day-@day">@name</label>
+                    </div>
+                }
+            </div>
         </div>
 
         <h5 class="mt-4">İşyeri Bilgileri</h5>
@@ -69,6 +83,11 @@
             <div class="col-md-4"><label asp-for="Form.CompanyPhone" class="form-label"></label><input asp-for="Form.CompanyPhone" class="form-control" /></div>
             <div class="col-md-4"><label asp-for="Form.CompanyFax" class="form-label"></label><input asp-for="Form.CompanyFax" class="form-control" /></div>
             <div class="col-md-4"><label asp-for="Form.EngineerCount" class="form-label"></label><input asp-for="Form.EngineerCount" class="form-control" /></div>
+            <div class="col-12" id="engDeptBox">
+                <div class="alert alert-warning mb-2">Mühendis sayısı 5'ten az. Mühendisin mezun olduğu bölümü yazınız.</div>
+                <label asp-for="Form.EngineerDepartment" class="form-label"></label>
+                <input asp-for="Form.EngineerDepartment" class="form-control" />
+            </div>
         </div>
 
         @if (Model.CanEdit)
@@ -79,3 +98,16 @@
 </form>
 
 <a asp-action="Documents" class="btn btn-outline-secondary mt-3">Belgelerime Dön</a>
+<script>
+    // Mühendis sayısı 1-4 ise bölüm kutusunu göster
+    (function () {
+        const count = document.getElementById('Form_EngineerCount');
+        const box = document.getElementById('engDeptBox');
+        function toggle() {
+            const n = parseInt(count.value);
+            box.style.display = (n >= 1 && n < 5) ? '' : 'none';
+        }
+        count.addEventListener('input', toggle);
+        toggle();
+    })();
+</script>

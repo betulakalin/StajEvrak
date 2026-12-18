@@ -2,6 +2,7 @@
 using StajEvrak.Core.Entities;
 using StajEvrak.Core.Interfaces;
 using StajEvrak.Core.Services;
+using StajEvrak.Core.Validation;
 using StajEvrak.Infrastructure.Data;
 
 namespace StajEvrak.Infrastructure.Services;
@@ -10,12 +11,14 @@ public class Ek16Report
 {
     public List<ComparisonItem> DocumentComparison { get; set; } = new();
     public List<ComparisonItem> DatasetComparison { get; set; } = new();
-    public List<string> Messages { get; } = new();   // Hata: belge onaylanmaz
-    public List<string> Warnings { get; } = new();   // Bilgi: onayı engellemez
+    public List<ValidationIssue> RuleIssues { get; set; } = new();   // 6. bölüm kuralları
+    public List<string> Messages { get; } = new();
+    public List<string> Warnings { get; } = new();
 
     public bool HasErrors => Messages.Any()
                              || DocumentComparison.Any(i => !i.IsMatch)
-                             || DatasetComparison.Any(i => !i.IsMatch);
+                             || DatasetComparison.Any(i => !i.IsMatch)
+                             || RuleIssues.Any(i => i.Severity == Severity.Error);
 }
 
 public class Ek16Service
@@ -23,12 +26,15 @@ public class Ek16Service
     private readonly AppDbContext _db;
     private readonly DocumentService _docs;
     private readonly IEnumerable<IEk16Reader> _readers;
+    private readonly IEnumerable<ValidationRule> _rules;
 
-    public Ek16Service(AppDbContext db, DocumentService docs, IEnumerable<IEk16Reader> readers)
+    public Ek16Service(AppDbContext db, DocumentService docs,
+                       IEnumerable<IEk16Reader> readers, IEnumerable<ValidationRule> rules)
     {
         _db = db;
         _docs = docs;
         _readers = readers;
+        _rules = rules;
     }
 
     public Task<Ek16Data?> GetAsync(int documentId, DataSource source) =>
@@ -55,7 +61,6 @@ public class Ek16Service
             existing.CopyFrom(input);
         }
 
-        // Statü akışı: (Hatalı → Yüklendi) → İnceleniyor → Hatalı/Eksik veya Onaylandı
         if (doc.Status == DocumentStatus.HataliEksik) doc.ChangeStatus(DocumentStatus.Yuklendi);
         doc.ChangeStatus(DocumentStatus.Inceleniyor);
 
@@ -78,7 +83,7 @@ public class Ek16Service
             report.Messages.Add(error);
         else
             report.Warnings.Add($"'{doc.Extension}' türündeki belgeler şu an otomatik okunamıyor. " +
-                               "Otomatik karşılaştırma için belgeyi Word (.docx) veya PDF olarak yükleyin.");
+                                "Otomatik karşılaştırma için belgeyi Word (.docx) veya PDF olarak yükleyin.");
 
         // 2) Veri seti ile form
         var student = await _db.Students.FindAsync(doc.StudentId);
@@ -91,16 +96,18 @@ public class Ek16Service
         else
             report.DatasetComparison = Ek16Comparer.CompareWithRecord(manual, record);
 
+        // 3) Doğrulama kuralları (çok biçimlilik: her kural kendi Validate'ini çalıştırır)
+        var ctx = new RuleContext(manual, doc.UploadedAt);
+        report.RuleIssues = _rules.SelectMany(r => r.Validate(ctx)).ToList();
+
         return report;
     }
 
-    // Belge bir kez okunur ve sonuç veritabanına kaydedilir; sonraki seferlerde oradan alınır
     private async Task<(Ek16Data? Data, string? Error)> GetOrExtractAsync(Document doc)
     {
         var existing = await GetAsync(doc.Id, DataSource.Extracted);
         if (existing != null) return (existing, null);
 
-        // Çok biçimlilik: uzantıya uyan okuyucu çalışma anında seçilir
         var reader = _readers.FirstOrDefault(r => r.CanRead(doc.Extension));
         if (reader == null) return (null, null);
 

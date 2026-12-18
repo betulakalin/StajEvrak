@@ -26,6 +26,7 @@ public class Ek16FormViewModel
     [Required(ErrorMessage = Req), DataType(DataType.Date), Display(Name = "Staj Başlangıç")] public DateTime? InternshipStart { get; set; }
     [Required(ErrorMessage = Req), DataType(DataType.Date), Display(Name = "Staj Bitiş")] public DateTime? InternshipEnd { get; set; }
     [Required(ErrorMessage = Req), Range(1, 365, ErrorMessage = "Geçerli bir gün sayısı girin."), Display(Name = "Staj Gün Sayısı")] public int? WorkDaysCount { get; set; }
+    [Display(Name = "Staj Yapılacak Günler")] public List<DayOfWeek> WorkDays { get; set; } = new();
 
     // İşyeri
     [Required(ErrorMessage = Req), Display(Name = "Firma Adı")] public string CompanyName { get; set; } = "";
@@ -34,6 +35,7 @@ public class Ek16FormViewModel
     [Display(Name = "Firma Faks (opsiyonel)")] public string? CompanyFax { get; set; }
     [Required(ErrorMessage = Req), EmailAddress(ErrorMessage = "Geçerli bir e-posta girin."), Display(Name = "Firma E-posta")] public string CompanyEmail { get; set; } = "";
     [Required(ErrorMessage = Req), Range(0, 10000, ErrorMessage = "Geçerli bir sayı girin."), Display(Name = "Mühendis Sayısı")] public int? EngineerCount { get; set; }
+    [Display(Name = "Mühendisin Mezun Olduğu Bölüm")] public string? EngineerDepartment { get; set; }
 
     public Ek16Data ToEntity() => new()
     {
@@ -52,12 +54,14 @@ public class Ek16FormViewModel
         InternshipStart = InternshipStart,
         InternshipEnd = InternshipEnd,
         WorkDaysCount = WorkDaysCount,
+        SelectedWorkDays = string.Join(",", WorkDays.Select(d => (int)d)),
         CompanyName = CompanyName,
         CompanyAddress = CompanyAddress,
         CompanyPhone = CompanyPhone,
         CompanyFax = CompanyFax,
         CompanyEmail = CompanyEmail,
-        EngineerCount = EngineerCount
+        EngineerCount = EngineerCount,
+        EngineerDepartment = EngineerDepartment
     };
 
     public static Ek16FormViewModel FromEntity(Ek16Data e) => new()
@@ -77,12 +81,15 @@ public class Ek16FormViewModel
         InternshipStart = e.InternshipStart,
         InternshipEnd = e.InternshipEnd,
         WorkDaysCount = e.WorkDaysCount,
+        WorkDays = (e.SelectedWorkDays ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                                             .Select(s => (DayOfWeek)int.Parse(s)).ToList(),
         CompanyName = e.CompanyName ?? "",
         CompanyAddress = e.CompanyAddress ?? "",
         CompanyPhone = e.CompanyPhone ?? "",
         CompanyFax = e.CompanyFax,
         CompanyEmail = e.CompanyEmail ?? "",
-        EngineerCount = e.EngineerCount
+        EngineerCount = e.EngineerCount,
+        EngineerDepartment = e.EngineerDepartment
     };
 }
 

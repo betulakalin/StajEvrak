@@ -365,3 +365,5 @@ App_Data/
 *.db
 *.db-shm
 *.db-wal
+
+StajEvrak.web/tessdata/*.traineddata

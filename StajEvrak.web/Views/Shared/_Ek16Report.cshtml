@@ -1,15 +1,16 @@
-﻿@model StajEvrak.Infrastructure.Services.Ek16Report
+﻿@using StajEvrak.Core.Validation
+@model StajEvrak.Infrastructure.Services.Ek16Report
 
 <div class="card mb-4">
     <div class="card-header">
         <strong>Kontrol Raporu</strong>
         @if (Model.HasErrors)
         {
-            <span class="badge bg-danger ms-2">Uyuşmazlık var</span>
+            <span class="badge bg-danger ms-2">Eksik / hatalı bilgi var</span>
         }
         else
         {
-            <span class="badge bg-success ms-2">Sorun bulunamadı</span>
+            <span class="badge bg-success ms-2">Teslime hazır</span>
         }
     </div>
     <div class="card-body">
@@ -20,6 +21,23 @@
         @foreach (var w in Model.Warnings)
         {
             <div class="alert alert-info">@w</div>
+        }
+
+        <h6>Doğrulama kuralları</h6>
+        @if (!Model.RuleIssues.Any())
+        {
+            <div class="alert alert-success">Tüm doğrulama kuralları sağlandı.</div>
+        }
+        else
+        {
+            <ul class="list-group mb-4">
+                @foreach (var i in Model.RuleIssues)
+                {
+                    <li class="list-group-item @(i.Severity == Severity.Error ? "list-group-item-danger" : "list-group-item-warning")">
+                        <strong>@i.Rule:</strong> @i.Message
+                    </li>
+                }
+            </ul>
         }
 
         @if (Model.DocumentComparison.Any())

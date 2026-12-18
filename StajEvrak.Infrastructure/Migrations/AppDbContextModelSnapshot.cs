@@ -94,6 +94,9 @@ namespace StajEvrak.Infrastructure.Migrations
                     b.Property<int?>("EngineerCount")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("EngineerDepartment")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("FullName")
                         .HasColumnType("TEXT");
 
@@ -117,6 +120,9 @@ namespace StajEvrak.Infrastructure.Migrations
 
                     b.Property<int?>("PreviousInternshipDays")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("SelectedWorkDays")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Source")
                         .IsRequired()

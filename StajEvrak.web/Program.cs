@@ -8,6 +8,7 @@ using StajEvrak.Infrastructure.Services;
 using StajEvrak.Infrastructure.Dataset;
 using StajEvrak.Infrastructure.Files;
 using StajEvrak.Infrastructure.Readers;
+using StajEvrak.Core.Validation;
 namespace StajEvrak.web
 {
     public class Program
@@ -32,6 +33,13 @@ namespace StajEvrak.web
                 Path.Combine(builder.Environment.ContentRootPath, "App_Data", "uploads")));
             builder.Services.AddScoped<IEk16Reader, DocxEk16Reader>();
             builder.Services.AddScoped<IEk16Reader, PdfEk16Reader>();
+            builder.Services.AddScoped<ValidationRule, NationalIdRule>();
+            builder.Services.AddScoped<ValidationRule, ContactRule>();
+            builder.Services.AddScoped<ValidationRule, AddressRule>();
+            builder.Services.AddScoped<ValidationRule, AcademicTermRule>();
+            builder.Services.AddScoped<ValidationRule, SubmissionDeadlineRule>();
+            builder.Services.AddScoped<ValidationRule, WorkDaysRule>();
+            builder.Services.AddScoped<ValidationRule, EngineerCountRule>();
             builder.Services.AddScoped<Ek16Service>();
             builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
                 .AddCookie(o =>

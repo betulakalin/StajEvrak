@@ -19,12 +19,13 @@ public class Ek16Data
     public string? Address { get; set; }
     public string? AcademicTerm { get; set; }
     public int? PreviousInternshipDays { get; set; }
-    public string? HealthStatus { get; set; }          // Ek-16'daki kutucuk numarası: "1" - "6"
+    public string? HealthStatus { get; set; }
 
     // Staj bilgileri
     public DateTime? InternshipStart { get; set; }
     public DateTime? InternshipEnd { get; set; }
     public int? WorkDaysCount { get; set; }
+    public string? SelectedWorkDays { get; set; }      // Öğrencinin seçtiği günler: "1,2,3,4,5" (Pazartesi=1 ... Pazar=0)
 
     // İşyeri bilgileri
     public string? CompanyName { get; set; }
@@ -33,6 +34,7 @@ public class Ek16Data
     public string? CompanyFax { get; set; }
     public string? CompanyEmail { get; set; }
     public int? EngineerCount { get; set; }
+    public string? EngineerDepartment { get; set; }    // Mühendis sayısı 5'ten azsa istenir
 
     public void CopyFrom(Ek16Data o)
     {
@@ -41,7 +43,9 @@ public class Ek16Data
         Email = o.Email; Phone = o.Phone; Address = o.Address; AcademicTerm = o.AcademicTerm;
         PreviousInternshipDays = o.PreviousInternshipDays; HealthStatus = o.HealthStatus;
         InternshipStart = o.InternshipStart; InternshipEnd = o.InternshipEnd; WorkDaysCount = o.WorkDaysCount;
+        SelectedWorkDays = o.SelectedWorkDays;
         CompanyName = o.CompanyName; CompanyAddress = o.CompanyAddress; CompanyPhone = o.CompanyPhone;
         CompanyFax = o.CompanyFax; CompanyEmail = o.CompanyEmail; EngineerCount = o.EngineerCount;
+        EngineerDepartment = o.EngineerDepartment;
     }
 }
