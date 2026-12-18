@@ -20,6 +20,9 @@ public static class OcrFormParser
         { "YURTDIŞI STAJIMI", "STAJ BAŞLAMA TARİHİ", "STAJ BİTİŞ TARİHİ", "STAJ GÜN SAYISI",
           "HAFTA SONU ÇALIŞILIYOR MU", "ÇALIŞAN SAYISI", "ÜCRET ALIYOR MU" };
 
+    private static readonly string[] EmployerLeft = { "ADI SOYADI", "GÖREV / UNVANI", "E-POSTA ADRESİ", "TELEFON NO" };
+    private static readonly string[] EmployerRight = { "İMZA / KAŞE" };
+
     // Görüntü farklı büyütmelerle 3 kez okunur, her alan için çoğunluğun okuduğu değer seçilir
     private static readonly float[] Scales = { 1f, 1.5f, 2f };
 
@@ -31,9 +34,14 @@ public static class OcrFormParser
 
     private record Box(double L, double T, double R, double B, HashSet<int> Ids);
 
-    private record PassResult(Dictionary<string, string> Student, Dictionary<string, string> Company);
+    private record PassResult(Dictionary<string, string> Student, Dictionary<string, string> Company,
+                              Dictionary<string, string> Employer, bool StampFound);
 
-    public static (Func<string, string?> Student, Func<string, string?> Company) Parse(byte[] image, IOcrEngine ocr)
+    // Okuma sonucu: üç bölümün etiket → değer fonksiyonları ve kaşe bulunup bulunmadığı
+    public record Result(Func<string, string?> Student, Func<string, string?> Company,
+                         Func<string, string?> Employer, bool? StampFound);
+
+    public static Result Parse(byte[] image, IOcrEngine ocr)
     {
         var passes = new List<PassResult>();
         foreach (var scale in Scales)
@@ -48,9 +56,16 @@ public static class OcrFormParser
 
         var student = Vote(passes.Select(p => p.Student).ToList(), StudentLeft.Concat(StudentRight));
         var company = Vote(passes.Select(p => p.Company).ToList(), CompanyLeft.Concat(CompanyRight));
+        var employer = Vote(passes.Select(p => p.Employer).ToList(), EmployerLeft);
 
-        return (Lookup(student, StudentLeft.Concat(StudentRight).ToArray()),
-                Lookup(company, CompanyLeft.Concat(CompanyRight).ToArray()));
+        // Kaşe yazısı herhangi bir okumada görüldüyse var say; görülmediyse "belirlenemedi" (el imzası okunamaz)
+        bool? stamp = passes.Any(p => p.StampFound) ? true : null;
+
+        return new Result(
+            Lookup(student, StudentLeft.Concat(StudentRight).ToArray()),
+            Lookup(company, CompanyLeft.Concat(CompanyRight).ToArray()),
+            Lookup(employer, EmployerLeft),
+            stamp);
     }
 
     // Her alan için: okumaların en az yarısında bulunmalı; aralarından diğerlerine en çok benzeyen seçilir
@@ -100,10 +115,34 @@ public static class OcrFormParser
 
         // Bölüm, başlığın ortasından başlar (başlık kutusu bazen ilk satırın üstüne taşabiliyor)
         double pageRight = words.Max(w => w.R);
-        return new PassResult(
-            ReadSection(words, StudentLeft, StudentRight, (studentHeader.T + studentHeader.B) / 2, companyHeader.T, pageRight),
-            ReadSection(words, CompanyLeft, CompanyRight, (companyHeader.T + companyHeader.B) / 2,
-                        employerHeader?.T ?? double.MaxValue, pageRight));
+        var student = ReadSection(words, StudentLeft, StudentRight, (studentHeader.T + studentHeader.B) / 2,
+                                  companyHeader.T, pageRight);
+        var company = ReadSection(words, CompanyLeft, CompanyRight, (companyHeader.T + companyHeader.B) / 2,
+                                  employerHeader?.T ?? double.MaxValue, pageRight);
+
+        // İşveren/yetkili bölümü: başlığından "ÖĞRENCİNİN ONAYI" başlığına kadar
+        var employer = new Dictionary<string, string>();
+        bool stamp = false;
+        if (employerHeader != null)
+        {
+            double top = (employerHeader.T + employerHeader.B) / 2;
+            var approvalHeader = FindLabel(words, "ÖĞRENCİNİN ONAYI", employerHeader.B, double.MaxValue, upperOnly: true);
+            double bottom = approvalHeader?.T ?? employerHeader.B + 12 * (employerHeader.B - employerHeader.T);
+
+            employer = ReadSection(words, EmployerLeft, EmployerRight, top, bottom, pageRight);
+
+            // Kaşe: "İmza / Kaşe" kutusunda matbu yazı dışında en az 2 anlamlı kelime (firma adı, adres...) varsa
+            var signLabel = FindLabel(words, "İMZA / KAŞE", top, bottom);
+            if (signLabel != null)
+            {
+                stamp = words.Count(w => !signLabel.Ids.Contains(w.Index) &&
+                                         w.Cx > signLabel.L - 20 && w.Cy > top && w.Cy < bottom &&
+                                         w.Folded.Length >= 3 && !w.Folded.StartsWith("IMZA") &&
+                                         !w.Folded.StartsWith("KASE")) >= 2;
+            }
+        }
+
+        return new PassResult(student, company, employer, stamp);
     }
 
     private static Dictionary<string, string> ReadSection(List<Word> words, string[] left, string[] right,

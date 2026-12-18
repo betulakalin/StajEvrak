@@ -52,6 +52,28 @@ public class PdfEk16Reader : Ek16ReaderBase
         Func<string, string?> company = label =>
             ValueOf(words, vertical, horizontal, pageWidth, label, companyHeader.B, employerHeader.T);
 
+        // ---- Madde 4.5: işveren bölümü, imza/kaşe ve onay kutuları ----
+        var approvalHeader = FindLabel(words, "ÖĞRENCİNİN ONAYI", employerHeader.B, double.MinValue);
+        double employerBottom = approvalHeader?.T ?? 0;
+        var images = page.GetImages().Select(i => i.Bounds).ToList();
+
+        Employer = label => ValueOf(words, vertical, horizontal, pageWidth, label, employerHeader.B, employerBottom);
+        // İmza/kaşe PDF'te resim olarak bulunur (sayfanın üstündeki logolar bu aralığa girmez)
+        StampFound = images.Any(r => r.Bottom < employerHeader.B && r.Top > employerBottom);
+
+        if (approvalHeader != null)
+        {
+            var noteHeader = FindLabel(words, "ÖNEMLİ NOT", approvalHeader.B, double.MinValue);
+            double approvalBottom = noteHeader?.T ?? 0;
+
+            var approvalText = string.Join(" ", words
+                .Where(w => w.Box.Cy < approvalHeader.B && w.Box.Cy > approvalBottom)
+                .Select(w => w.Text));
+            bool approvalHasImage = images.Any(r => r.Bottom < approvalHeader.B && r.Top > approvalBottom);
+
+            ApprovalsEmpty = !approvalHasImage && IsApprovalTextEmpty(approvalText);
+        }
+
         return (student, company);
     }
 
@@ -66,8 +88,11 @@ public class PdfEk16Reader : Ek16ReaderBase
         // Tarayıcılar sayfayı genelde JPEG olarak gömer; RawBytes o zaman doğrudan JPEG dosyasıdır
         byte[] bytes = image.TryGetPng(out var png) ? png : image.RawBytes.ToArray();
 
+        var result = OcrFormParser.Parse(bytes, _ocr);
         UsedOcr = true;
-        return OcrFormParser.Parse(bytes, _ocr);
+        Employer = result.Employer;
+        StampFound = result.StampFound;
+        return (result.Student, result.Company);
     }
 
     // Tablo çizgilerini dikey ve yatay olarak ayırır

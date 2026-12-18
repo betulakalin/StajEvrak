@@ -1,4 +1,4 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 
@@ -25,6 +25,20 @@ public class DocxEk16Reader : Ek16ReaderBase
         var s = ReadLabelValues(studentTable);
         var c = ReadLabelValues(companyTable);
 
+        // İşveren/yetkili tablosu: bilgiler + imza/kaşe (Word'de resim olarak eklenir)
+        var employerTable = FindTable(tables, "GÖREV / UNVANI");
+        if (employerTable != null)
+        {
+            var e = ReadLabelValues(employerTable);
+            Employer = label => Get(e, label);
+            StampFound = HasPicture(employerTable);
+        }
+
+        // Öğrenci ve staj danışmanı onay kutuları teslimde boş olmalı
+        var approvalTable = FindTable(tables, "ARZ EDERİM");
+        if (approvalTable != null)
+            ApprovalsEmpty = !HasPicture(approvalTable) && IsApprovalTextEmpty(approvalTable.InnerText);
+
         Func<string, string?> student = label => Get(s, label);
         Func<string, string?> company = label => Get(c, label);
         return (student, company);
@@ -32,6 +46,10 @@ public class DocxEk16Reader : Ek16ReaderBase
 
     private static Table? FindTable(List<Table> tables, string label) =>
         tables.FirstOrDefault(t => Normalize(t.InnerText).Contains(Normalize(label)));
+
+    // Word'de resim iki şekilde bulunabilir: yeni biçim (w:drawing) ve eski biçim (w:pict)
+    private static bool HasPicture(Table table) =>
+        table.Descendants<Drawing>().Any() || table.Descendants<Picture>().Any();
 
     private static string CellText(TableCell cell) =>
         Regex.Replace(string.Join(" ", cell.Descendants<Paragraph>().Select(p => p.InnerText)), @"\s+", " ").Trim();

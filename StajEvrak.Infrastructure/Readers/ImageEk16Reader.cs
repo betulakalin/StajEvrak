@@ -18,7 +18,10 @@ public class ImageEk16Reader : Ek16ReaderBase
         using var ms = new MemoryStream();
         stream.CopyTo(ms);
 
+        var result = OcrFormParser.Parse(ms.ToArray(), _ocr);
         UsedOcr = true;
-        return OcrFormParser.Parse(ms.ToArray(), _ocr);
+        Employer = result.Employer;
+        StampFound = result.StampFound;     // Onay kutuları OCR ile güvenilir kontrol edilemiyor → null kalır
+        return (result.Student, result.Company);
     }
 }

@@ -16,6 +16,20 @@ public abstract class Ek16ReaderBase : IEk16Reader
     // Alt sınıf belgeyi OCR ile okuduysa true yapar → OCR'a özgü düzeltmeler uygulanır
     protected bool UsedOcr { get; set; }
 
+    // Madde 4.5 için: alt sınıflar ReadFields sırasında doldurur (bulamazsa null bırakır)
+    protected Func<string, string?>? Employer { get; set; }     // İşveren/yetkili bölümündeki değerler
+    protected bool? StampFound { get; set; }                     // İşveren bölümünde imza/kaşe var mı
+    protected bool? ApprovalsEmpty { get; set; }                 // Öğrenci/danışman onay kutuları boş mu
+
+    // Onay kutularında matbu olarak basılı olan yazılar; bunlar dışında bir şey varsa kutu doldurulmuş demektir
+    private static readonly string[] ApprovalTemplate =
+    {
+        "Belge üzerindeki bilgilerin doğru olduğunu bildirir, staj yapacağım firmanın iş yeri kurallarına uyacağımı, " +
+        "öğrencilik sıfatına yakışmayan hiçbir eylem ve fiilde bulunmayacağıma, üniversitem ve fakültem adına " +
+        "iyi bir çalışma sergileyeceğimi arz ederim",
+        "Tarih", "İmza", "Soyadı", "Adı"
+    };
+
     public abstract bool CanRead(string extension);
 
     // Alt sınıflar sadece şunu bilir: "etiketi ver, yanındaki değeri bul"
@@ -24,6 +38,9 @@ public abstract class Ek16ReaderBase : IEk16Reader
     public Ek16Data Read(Stream stream)
     {
         UsedOcr = false;
+        Employer = null;
+        StampFound = null;
+        ApprovalsEmpty = null;
         var (s, c) = ReadFields(stream);
 
         // "10000000146 / T.C." → kimlik no + uyruk
@@ -66,6 +83,13 @@ public abstract class Ek16ReaderBase : IEk16Reader
             InternshipEnd = ParseDate(c("STAJ BİTİŞ TARİHİ")),
             WorkDaysCount = ParseInt(c("STAJ GÜN SAYISI"))
         };
+
+        data.EmployerName = Employer?.Invoke("ADI SOYADI");
+        data.EmployerTitle = Employer?.Invoke("GÖREV");
+        data.EmployerEmail = Employer?.Invoke("E-POSTA");
+        data.EmployerPhone = Employer?.Invoke("TELEFON");
+        data.HasStamp = StampFound;
+        data.ApprovalsEmpty = ApprovalsEmpty;
 
         if (UsedOcr) FixOcrReading(data, s, c);
         return data;
@@ -141,6 +165,15 @@ public abstract class Ek16ReaderBase : IEk16Reader
         if (d.Length < 10) return null;
         d = d[^10..];
         return $"+90 {d[..3]} {d[3..6]} {d[6..8]} {d[8..]}";
+    }
+
+    // Onay kutusunun yazısından matbu kısımlar çıkarılınca geriye bir şey kalmıyorsa kutu boştur
+    protected static bool IsApprovalTextEmpty(string text)
+    {
+        var rest = TextSimilarity.Fold(text);
+        foreach (var t in ApprovalTemplate)
+            rest = rest.Replace(TextSimilarity.Fold(t), "");
+        return rest.Length == 0;
     }
 
     // Büyük/küçük harf, boşluk ve noktalama farkını yok sayar

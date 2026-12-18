@@ -149,6 +149,10 @@ public class Ek16Service
         var ctx = new RuleContext(manual, doc.UploadedAt);
         report.RuleIssues = _rules.SelectMany(r => r.Validate(ctx)).ToList();
 
+        // 4) Belgenin kendisi: işveren bölümü, imza/kaşe, onay kutuları (madde 4.5)
+        if (extracted != null)
+            report.RuleIssues.AddRange(DocumentIntegrityCheck.Check(extracted));
+
         return report;
     }
 

@@ -39,6 +39,14 @@ public class Ek16Data
     public int? EngineerCount { get; set; }
     public string? EngineerDepartment { get; set; }    // Mühendis sayısı 5'ten azsa sorulur
 
+    // Belgedeki işveren/yetkili bölümü ve onay kutuları (madde 4.5). Sadece belgeden okunan kayıtta dolar.
+    public string? EmployerName { get; set; }
+    public string? EmployerTitle { get; set; }
+    public string? EmployerEmail { get; set; }
+    public string? EmployerPhone { get; set; }
+    public bool? HasStamp { get; set; }           // İmza/kaşe var mı? null = otomatik belirlenemedi
+    public bool? ApprovalsEmpty { get; set; }     // Öğrenci ve danışman onay kutuları boş mu? null = belirlenemedi
+
     public void CopyFrom(Ek16Data o)
     {
         FullName = o.FullName; NationalId = o.NationalId; Nationality = o.Nationality;

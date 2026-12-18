@@ -64,6 +64,9 @@ namespace StajEvrak.Infrastructure.Migrations
                     b.Property<string>("Address")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool?>("ApprovalsEmpty")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime?>("BirthDate")
                         .HasColumnType("TEXT");
 
@@ -91,6 +94,18 @@ namespace StajEvrak.Infrastructure.Migrations
                     b.Property<string>("Email")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("EmployerEmail")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EmployerName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EmployerPhone")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EmployerTitle")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("EngineerCount")
                         .HasColumnType("INTEGER");
 
@@ -99,6 +114,9 @@ namespace StajEvrak.Infrastructure.Migrations
 
                     b.Property<string>("FullName")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool?>("HasStamp")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("HealthStatus")
                         .HasColumnType("TEXT");
