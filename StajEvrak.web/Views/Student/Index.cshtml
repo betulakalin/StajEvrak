@@ -1,8 +1,16 @@
-﻿@{
+@{
     ViewData["Title"] = "Öğrenci Paneli";
+    var savedUrl = ViewData["GoogleFormUrl"] as string;
+    var formError = TempData["FormError"] as string;
+    var typedUrl = TempData["FormUrl"] as string ?? savedUrl;
 }
 
 <h2 class="mb-4">Hoş geldin, @User.Identity?.Name</h2>
+
+@if (TempData["Message"] != null)
+{
+    <div class="alert alert-success">@TempData["Message"]</div>
+}
 
 <div class="row g-3">
     <div class="col-md-4">
@@ -24,3 +32,64 @@
         </div>
     </div>
 </div>
+
+@* ---------- Staj evrağı teslim Google Formu (madde 4.6) ---------- *@
+<div class="card mt-4">
+    <div class="card-body">
+        <h5>Staj Evrağı Teslim Google Formu</h5>
+        <p class="text-muted mb-2">
+            Belgen <strong>Tamamlandı</strong> olduğunda bilgilerin bu forma otomatik olarak kaydedilir.
+            Formun bağlantısını (docs.google.com/forms/... veya forms.gle/...) buraya yapıştır.
+        </p>
+
+        @if (savedUrl != null)
+        {
+            <p class="mb-2"><span class="badge bg-success">Kayıtlı</span> <small class="text-break">@savedUrl</small></p>
+        }
+
+        <form id="googleFormForm" asp-action="SaveGoogleForm" method="post" class="d-flex gap-2">
+            <input id="googleFormUrl" name="googleFormUrl" value="@typedUrl" class="form-control"
+                   placeholder="https://docs.google.com/forms/d/e/.../viewform" />
+            <button type="submit" class="btn btn-primary text-nowrap">Doğrula ve Kaydet</button>
+        </form>
+    </div>
+</div>
+
+@* Pop-up uyarı: geçersiz bağlantı *@
+<div class="modal fade" id="formErrorModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title">Geçersiz Google Form bağlantısı</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body" id="formErrorText">@formError</div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tamam</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const modal = new bootstrap.Modal(document.getElementById('formErrorModal'));
+            const text = document.getElementById('formErrorText');
+
+            // 1) Sunucu bağlantıyı reddettiyse sayfa açılınca pop-up göster
+            if (text.textContent.trim().length > 0) modal.show();
+
+            // 2) Biçim açıkça yanlışsa sunucuya göndermeden pop-up göster
+            document.getElementById('googleFormForm').addEventListener('submit', function (e) {
+                const url = document.getElementById('googleFormUrl').value.trim();
+                const ok = /^https?:\/\/(docs\.google\.com\/forms\/|forms\.gle\/)\S+$/i.test(url);
+                if (!ok) {
+                    e.preventDefault();
+                    text.textContent = 'Bu bir Google Form bağlantısı değil. Bağlantı docs.google.com/forms/... veya forms.gle/... ile başlamalı.';
+                    modal.show();
+                }
+            });
+        })();
+    </script>
+}

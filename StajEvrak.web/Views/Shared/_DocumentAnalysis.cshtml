@@ -1,0 +1,77 @@
+@model int
+@* Belge analiz API'sinin (/api/analysis/{id}) cevabını okunabilir rapor olarak gösterir (madde 4.5).
+   Belge arka planda okunurken birkaç saniyede bir tekrar sorar. *@
+
+<div class="card mb-4" id="analysisCard" data-id="@Model">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong>Belge Analizi</strong>
+        <small class="text-muted">arka plan analiz servisi · <code>GET /api/analysis/@Model</code></small>
+    </div>
+    <div class="card-body" id="analysisBody">
+        <div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Belge analiz ediliyor...</div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        const card = document.getElementById('analysisCard');
+        const body = document.getElementById('analysisBody');
+        const url = '/api/analysis/' + card.dataset.id;
+
+        function el(tag, cls, text) {
+            const e = document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text !== undefined) e.textContent = text;
+            return e;
+        }
+
+        function render(a) {
+            body.innerHTML = '';
+            const info = el('div', 'alert alert-info py-2',
+                a.readByOcr ? 'Belge taranmış görüntüden OCR ile okundu.' : 'Belge dijital olarak (Word/PDF metni) okundu.');
+            body.appendChild(info);
+
+            const empty = a.fields.filter(f => f.empty && !f.optional);
+            const summary = el('p', 'mb-2');
+            summary.appendChild(el('strong', '', (a.fields.length - empty.length) + ' / ' + a.fields.length));
+            summary.appendChild(document.createTextNode(' alan okundu. ' +
+                (empty.length ? empty.length + ' alan boş veya okunamadı.' : 'Boş alan yok.')));
+            body.appendChild(summary);
+
+            a.issues.forEach(i => body.appendChild(el('div',
+                'alert py-2 mb-2 ' + (i.severity === 0 || i.severity === 'Error' ? 'alert-danger' : 'alert-warning'), i.message)));
+
+            const table = el('table', 'table table-sm mb-0');
+            table.innerHTML = '<thead><tr><th>Bölüm</th><th>Alan</th><th>Belgede okunan</th><th></th></tr></thead>';
+            const tb = el('tbody');
+            a.fields.forEach(f => {
+                const tr = el('tr', f.empty && !f.optional ? 'table-warning' : '');
+                tr.appendChild(el('td', 'text-muted', f.section));
+                tr.appendChild(el('td', '', f.field));
+                tr.appendChild(el('td', '', f.empty ? (f.optional ? '(boş, isteğe bağlı)' : '(boş / okunamadı)') : f.value));
+                tr.appendChild(el('td', '', f.empty && !f.optional ? '⚠' : '✓'));
+                tb.appendChild(tr);
+            });
+            table.appendChild(tb);
+
+            const details = el('details');
+            details.appendChild(el('summary', 'mb-2', 'Okunan alanların tamamını göster'));
+            details.appendChild(table);
+            body.appendChild(details);
+        }
+
+        async function load() {
+            try {
+                const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                if (!res.ok) { body.textContent = 'Analiz alınamadı (HTTP ' + res.status + ').'; return; }
+                const a = await res.json();
+                if (a.ready) render(a);
+                else if (a.error) body.replaceChildren(el('div', 'alert alert-secondary mb-0', a.error));
+                else setTimeout(load, 3000);   // Arka planda hâlâ okunuyor: 3 sn sonra tekrar sor
+            } catch (e) {
+                body.textContent = 'Analiz alınamadı.';
+            }
+        }
+        load();
+    })();
+</script>

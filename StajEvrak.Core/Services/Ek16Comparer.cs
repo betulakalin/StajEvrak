@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using StajEvrak.Core.Entities;
 
 namespace StajEvrak.Core.Services;
@@ -15,20 +16,42 @@ public static class Ek16Comparer
     // OCR okumasında bu orandan benzer metinler "aynı" kabul edilir (ör. "Arslan" ↔ "Arsian")
     private const double OcrTolerance = 0.80;
 
-    // Form ↔ veri seti
-    public static List<ComparisonItem> CompareWithRecord(Ek16Data form, StudentRecord record) => new()
+    // Veri seti ↔ Ek-16 (madde 4.3). data: belgeden okunan bilgiler (belge okunamadıysa öğrencinin formu).
+    // Expected = veri setindeki değer, Actual = belgedeki/formdaki değer.
+    public static List<ComparisonItem> CompareWithRecord(Ek16Data data, StudentRecord record)
     {
-        Text("Ad Soyad", record.FullName, form.FullName),
-        Text("Kimlik No", record.NationalId, form.NationalId),
-        Text("Uyruk", record.Nationality, form.Nationality),
-        Text("Öğrenci No", record.StudentNo, form.StudentNo),
-        Date("Doğum Tarihi", record.BirthDate, form.BirthDate),
-        Text("Bölüm", record.Department, form.Department),
-        Text("E-posta", record.Email, form.Email),
-        Text("Telefon", record.Phone, form.Phone),
-        Text("Adres", record.Address, form.Address),
-        Number("Önceki Staj Günü", record.PreviousInternshipDays, form.PreviousInternshipDays),
-    };
+        if (data.ReadByOcr)
+            return CompareScannedWithRecord(data, record);
+
+        return new()
+        {
+            Text("Ad Soyad", record.FullName, data.FullName),
+            Text("Kimlik No", record.NationalId, data.NationalId),
+            Text("Uyruk", record.Nationality, data.Nationality),
+            Text("Öğrenci No", record.StudentNo, data.StudentNo),
+            Date("Doğum Tarihi", record.BirthDate, data.BirthDate),
+            Text("Bölüm", record.Department, data.Department),
+            Text("E-posta", record.Email, data.Email),
+            Text("Telefon", record.Phone, data.Phone),
+            Text("Adres", record.Address, data.Address),
+            Number("Önceki Staj Günü", record.PreviousInternshipDays, data.PreviousInternshipDays),
+        };
+    }
+
+    // Taranmış belge: OCR toleransıyla karşılaştırılır, sonra sütunlar veri seti solda olacak şekilde çevrilir
+    private static List<ComparisonItem> CompareScannedWithRecord(Ek16Data scanned, StudentRecord r) => new List<ComparisonItem>
+    {
+        Fuzzy("Ad Soyad", scanned.FullName, r.FullName),
+        Exact("Kimlik No", scanned.NationalId, r.NationalId),
+        Fuzzy("Uyruk", scanned.Nationality, r.Nationality),
+        Exact("Öğrenci No", scanned.StudentNo, r.StudentNo),
+        OcrDate("Doğum Tarihi", scanned.BirthDate, r.BirthDate),
+        Fuzzy("Bölüm", scanned.Department, r.Department),
+        OcrEmail("E-posta", scanned.Email, r.Email),
+        Phone("Telefon", scanned.Phone, r.Phone),
+        Fuzzy("Adres", scanned.Address, r.Address),
+        OcrNumber("Önceki Staj Günü", scanned.PreviousInternshipDays, r.PreviousInternshipDays),
+    }.Select(i => i with { Expected = i.Actual, Actual = i.Expected }).ToList();
 
     // Form ↔ belgeden okunan
     public static List<ComparisonItem> CompareWithDocument(Ek16Data form, Ek16Data doc)
@@ -73,7 +96,7 @@ public static class Ek16Comparer
         OcrDate("Doğum Tarihi", doc.BirthDate, form.BirthDate),
         Fuzzy("Bölüm", doc.Department, form.Department),
         Fuzzy("Öğretim Yılı", doc.AcademicTerm, form.AcademicTerm),
-        Fuzzy("E-posta", doc.Email, form.Email),
+        OcrEmail("E-posta", doc.Email, form.Email),
         Phone("Telefon", doc.Phone, form.Phone),
         Fuzzy("Adres", doc.Address, form.Address),
         OcrNumber("Önceki Staj Günü", doc.PreviousInternshipDays, form.PreviousInternshipDays),
@@ -84,7 +107,7 @@ public static class Ek16Comparer
         Fuzzy("Firma Adresi", doc.CompanyAddress, form.CompanyAddress),
         Phone("Firma Telefonu", doc.CompanyPhone, form.CompanyPhone),
         Phone("Firma Faks", doc.CompanyFax, form.CompanyFax),
-        Fuzzy("Firma E-posta", doc.CompanyEmail, form.CompanyEmail),
+        OcrEmail("Firma E-posta", doc.CompanyEmail, form.CompanyEmail),
         OcrNumber("Mühendis Sayısı", doc.EngineerCount, form.EngineerCount),
     };
 
@@ -113,7 +136,26 @@ public static class Ek16Comparer
         if (TextSimilarity.Fold(scanned).Length < TextSimilarity.Fold(form).Length * 0.6)
             return new(field, scanned + " (kısmen okundu)", form, true);
 
-        return new(field, scanned, form, TextSimilarity.Similarity(scanned, form) >= OcrTolerance);
+        // Okunan metin formdakinden uzunsa yanına yan hücreden yazı karışmış olabilir: içinde ara
+        double similarity = TextSimilarity.Similarity(scanned, form);
+        if (TextSimilarity.Fold(scanned).Length > TextSimilarity.Fold(form).Length)
+            similarity = Math.Max(similarity, TextSimilarity.PartialSimilarity(scanned, form));
+
+        return new(field, scanned, form, similarity >= OcrTolerance);
+    }
+
+    // OCR'ın okuduğu metin e-posta biçiminde bile değilse ("sctğjn?korfeZbIIISIm") harfler bozuk okunmuştur:
+    // bu "farklı bir e-posta" değil, "okunamadı" demektir. E-posta biçimindeyse ve farklıysa gerçekten hatadır.
+    private static readonly Regex EmailShape = new(@"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$");
+
+    private static ComparisonItem OcrEmail(string field, string? scanned, string? form)
+    {
+        var item = Fuzzy(field, scanned, form);
+        if (item.IsMatch || string.IsNullOrWhiteSpace(scanned)) return item;
+
+        return EmailShape.IsMatch(scanned.Trim())
+            ? item
+            : new(field, Unreadable, form, true);
     }
 
     private static ComparisonItem Exact(string field, string? scanned, string? form) =>

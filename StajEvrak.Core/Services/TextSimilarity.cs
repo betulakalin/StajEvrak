@@ -35,6 +35,27 @@ public static class TextSimilarity
         return max == 0 ? 1 : 1.0 - (double)Levenshtein(x, y) / max;
     }
 
+    // Kısa metnin, uzun metnin içindeki en benzer parçasına benzerliği.
+    // OCR bir değerin yanına komşu hücreden fazladan yazı eklediğinde ("Yazılım Mühendisliği 0c0cmp0")
+    // değerin kendisi doğru okunmuş olabilir; bu durumda değer uzun metnin içinde aranır.
+    public static double PartialSimilarity(string? a, string? b)
+    {
+        var x = Fold(a);
+        var y = Fold(b);
+        if (x.Length == 0 || y.Length == 0) return x.Length == y.Length ? 1 : 0;
+
+        var (shortText, longText) = x.Length <= y.Length ? (x, y) : (y, x);
+        if (shortText.Length < 5) return Similarity(a, b);      // Çok kısa metinlerde yanıltıcı olur
+
+        double best = 0;
+        for (int i = 0; i + shortText.Length <= longText.Length; i++)
+        {
+            int distance = Levenshtein(shortText, longText.Substring(i, shortText.Length));
+            best = Math.Max(best, 1.0 - (double)distance / shortText.Length);
+        }
+        return best;
+    }
+
     // İki metni birbirine çevirmek için gereken en az harf ekleme/silme/değiştirme sayısı
     public static int Levenshtein(string a, string b)
     {

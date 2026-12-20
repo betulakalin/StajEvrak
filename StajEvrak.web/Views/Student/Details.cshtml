@@ -18,6 +18,8 @@
     <div class="alert alert-danger">@TempData["Error"]</div>
 }
 
+<partial name="_DocumentAnalysis" model="Model.Document.Id" />
+
 @if (Model.Report != null)
 {
     <partial name="_Ek16Report" model="Model.Report" />

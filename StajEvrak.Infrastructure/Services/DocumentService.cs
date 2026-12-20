@@ -1,11 +1,12 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using StajEvrak.Core.Entities;
 using StajEvrak.Core.Interfaces;
 using StajEvrak.Infrastructure.Data;
 
 namespace StajEvrak.Infrastructure.Services;
 
-public record OperationResult(bool Success, string? Error = null);
+// Id: işlem yeni bir kayıt oluşturduysa onun numarası (ör. yüklenen belge)
+public record OperationResult(bool Success, string? Error = null, int? Id = null);
 
 public class DocumentService
 {
@@ -40,10 +41,11 @@ public class DocumentService
             await stream.CopyToAsync(fs);
         }
 
-        _db.Documents.Add(new Document(studentId, Path.GetFileName(fileName), storedName, ext));
+        var doc = new Document(studentId, Path.GetFileName(fileName), storedName, ext);
+        _db.Documents.Add(doc);
         await _db.SaveChangesAsync();
 
-        return new OperationResult(true);
+        return new OperationResult(true, Id: doc.Id);
     }
 
     public Task<List<Document>> GetStudentDocumentsAsync(int studentId) =>

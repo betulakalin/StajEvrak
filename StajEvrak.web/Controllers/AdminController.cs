@@ -118,17 +118,17 @@ public class AdminController : Controller
     }
 
     // ---------- Ek-17 (Staj Başvuru Listesi) ----------
-    // Ekrandaki filtrelere uyan, Onaylandı/Tamamlandı belgelerin öğrencilerinden liste oluşturur
+    // Madde 4.7: Ek-17, tamamlanan başvurulardan oluşturulur (ekrandaki diğer filtreler de uygulanır)
     public async Task<IActionResult> Ek17([FromQuery] DocumentFilter filter)
     {
         var rows = await _reports.SearchAsync(filter);
-        var ids = rows.Where(r => r.Document.Status is DocumentStatus.Onaylandi or DocumentStatus.Tamamlandi)
+        var ids = rows.Where(r => r.Document.Status == DocumentStatus.Tamamlandi)
                       .Select(r => r.Document.Id)
                       .ToList();
 
         if (ids.Count == 0)
         {
-            TempData["Error"] = "Ek-17 için filtrelere uyan Onaylandı veya Tamamlandı statüsünde belge yok.";
+            TempData["Error"] = "Ek-17 için filtrelere uyan Tamamlandı statüsünde belge yok.";
             return RedirectToAction(nameof(Documents), filter);
         }
 
@@ -141,6 +141,11 @@ public class AdminController : Controller
     {
         var doc = await _docs.GetWithStudentAsync(id);
         if (doc == null) return NotFound();
+        if (doc.Status != DocumentStatus.Tamamlandi)
+        {
+            TempData["Error"] = "Ek-17 sadece Tamamlandı statüsündeki belgeler için oluşturulabilir.";
+            return RedirectToAction(nameof(DocumentDetails), new { id });
+        }
 
         var file = await _ek17.CreateAsync(new[] { id }, null);
         return File(file, XlsxType, $"EK-17_{doc.Student.StudentNo}.xlsx");

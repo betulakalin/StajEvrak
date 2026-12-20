@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StajEvrak.Infrastructure.Services;
@@ -12,17 +12,43 @@ public class StudentController : Controller
 {
     private readonly DocumentService _docs;
     private readonly Ek16Service _ek16;
+    private readonly GoogleFormService _googleForm;
+    private readonly DocumentAnalysisQueue _analysis;
 
-    public StudentController(DocumentService docs, Ek16Service ek16)
+    public StudentController(DocumentService docs, Ek16Service ek16, GoogleFormService googleForm,
+                             DocumentAnalysisQueue analysis)
     {
         _docs = docs;
         _ek16 = ek16;
+        _googleForm = googleForm;
+        _analysis = analysis;
     }
 
     // Giriş yapan öğrencinin Id'si cookie'den okunur
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
-    public IActionResult Index() => View();
+    public async Task<IActionResult> Index()
+    {
+        ViewData["GoogleFormUrl"] = await _googleForm.GetStudentFormUrlAsync(CurrentUserId);
+        return View();
+    }
+
+    // Staj evrağı teslim Google Formu bağlantısı (madde 4.6): geçersizse sayfada pop-up uyarı çıkar
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveGoogleForm(string? googleFormUrl)
+    {
+        var result = await _googleForm.SaveForStudentAsync(CurrentUserId, googleFormUrl);
+
+        if (result.Success)
+            TempData["Message"] = "Google Form bağlantısı doğrulandı ve kaydedildi. Belgen Tamamlandı olunca " +
+                                  "bilgilerin bu forma otomatik gönderilecek.";
+        else
+        {
+            TempData["FormError"] = result.Error;      // Index sayfası bunu pop-up olarak gösterir
+            TempData["FormUrl"] = googleFormUrl;
+        }
+        return RedirectToAction(nameof(Index));
+    }
 
     [HttpGet]
     public IActionResult Upload() => View();
@@ -45,8 +71,11 @@ public class StudentController : Controller
             return View();
         }
 
-        TempData["Message"] = "Belgeniz başarıyla yüklendi.";
-        return RedirectToAction(nameof(Documents));
+        // Belge arka planda analiz edilmek üzere kuyruğa alınır (madde 4.5); öğrenci beklemeden devam eder
+        _analysis.Enqueue(result.Id!.Value);
+
+        TempData["Message"] = "Belgeniz yüklendi ve arka planda analiz ediliyor. Bilgilerinizi girmek için belgeyi açın.";
+        return RedirectToAction(nameof(Details), new { id = result.Id });
     }
 
     public async Task<IActionResult> Documents()

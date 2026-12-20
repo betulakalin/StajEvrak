@@ -61,6 +61,10 @@ namespace StajEvrak.web
             builder.Services.AddSingleton(new GoogleFormStore(
                 Path.Combine(builder.Environment.ContentRootPath, "App_Data", "googleform.json")));
             builder.Services.AddHttpClient<GoogleFormService>();
+
+            // Yüklenen belgeleri arka planda analiz eden kuyruk ve servis (madde 4.5)
+            builder.Services.AddSingleton<DocumentAnalysisQueue>();
+            builder.Services.AddHostedService<StajEvrak.web.Services.DocumentAnalysisWorker>();
             builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
                 .AddCookie(o =>
                 {
@@ -101,6 +105,7 @@ namespace StajEvrak.web
                 name: "default",
                 pattern: "{controller=Home}/{action=Index}/{id?}")
                 .WithStaticAssets();
+            app.MapControllers();   // /api/... adresli API denetleyicileri
 
             app.Run();
         }

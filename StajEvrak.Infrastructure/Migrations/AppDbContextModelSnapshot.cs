@@ -302,6 +302,15 @@ namespace StajEvrak.Infrastructure.Migrations
                 {
                     b.HasBaseType("StajEvrak.Core.Entities.User");
 
+                    b.Property<string>("GoogleFormEntryIds")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GoogleFormId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GoogleFormUrl")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("StudentNo")
                         .IsRequired()
                         .HasColumnType("TEXT");

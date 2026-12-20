@@ -28,12 +28,10 @@
     <a asp-action="DownloadDocument" asp-route-id="@Model.Document.Id" class="btn btn-outline-primary">İndir</a>
     <a asp-action="EditDocument" asp-route-id="@Model.Document.Id" class="btn btn-outline-secondary">Bilgileri Düzenle</a>
 
-    @if (Model.Document.Status is DocumentStatus.Onaylandi or DocumentStatus.Tamamlandi)
-    {
-        <a asp-action="Ek17ForDocument" asp-route-id="@Model.Document.Id" class="btn btn-outline-dark">Ek-17 İndir</a>
-    }
     @if (Model.Document.Status == DocumentStatus.Tamamlandi)
     {
+        @* Ek-17 sadece tamamlanan başvurulardan oluşturulur (madde 4.7) *@
+        <a asp-action="Ek17ForDocument" asp-route-id="@Model.Document.Id" class="btn btn-outline-dark">Ek-17 İndir</a>
         <form asp-action="SendToGoogleForm" asp-route-id="@Model.Document.Id" method="post" class="d-inline">
             <button type="submit" class="btn btn-outline-success">Google Form'a Gönder</button>
         </form>
@@ -51,6 +49,8 @@
         <button type="submit" class="btn btn-outline-danger">Sil</button>
     </form>
 </div>
+
+<partial name="_DocumentAnalysis" model="Model.Document.Id" />
 
 @if (Model.Report != null)
 {

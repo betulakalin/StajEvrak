@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using StajEvrak.Core.Entities;
 using StajEvrak.Core.Interfaces;
@@ -14,6 +15,7 @@ public class Ek16Report
     public List<string> Messages { get; } = new();   // Hata: belge onaylanmaz
     public List<string> Warnings { get; } = new();   // Bilgi: onayı engellemez
     public List<ValidationIssue> RuleIssues { get; set; } = new();   // Doğrulama kuralları (Bölüm 6)
+    public string DatasetBasis { get; set; } = "Formda";             // Veri seti neyle karşılaştırıldı: "Belgede" / "Formda"
 
     public bool HasErrors => Messages.Any()
                              || DocumentComparison.Any(i => !i.IsMatch)
@@ -140,10 +142,14 @@ public class Ek16Service
             ? null
             : await _db.StudentRecords.FirstOrDefaultAsync(r => r.StudentNo == student.StudentNo);
 
+        // Madde 4.3: Ek-16'daki bilgiler veri setiyle karşılaştırılır (belge okunamadıysa formdaki bilgiler)
         if (record == null)
             report.Messages.Add("Öğrenci numaranız veri setinde bulunamadı. Lütfen yöneticiyle iletişime geçin.");
         else
-            report.DatasetComparison = Ek16Comparer.CompareWithRecord(manual, record);
+        {
+            report.DatasetComparison = Ek16Comparer.CompareWithRecord(extracted ?? manual, record);
+            report.DatasetBasis = extracted != null ? "Belgede" : "Formda";
+        }
 
         // 3) Doğrulama kuralları (Bölüm 6): her kural kendi kontrolünü yapar
         var ctx = new RuleContext(manual, doc.UploadedAt);
@@ -156,8 +162,91 @@ public class Ek16Service
         return report;
     }
 
+    // ---------- Arka plan analizi ve API (madde 4.5) ----------
+
+    // Arka plan işçisi yüklemeden hemen sonra bunu çağırır: belge okunur ve sonuç saklanır
+    public async Task<string?> AnalyzeAsync(int documentId)
+    {
+        var doc = await _db.Documents.FindAsync(documentId);
+        if (doc == null) return "Belge bulunamadı.";
+        if (!_readers.Any(r => r.CanRead(doc.Extension)))
+            return $"'{doc.Extension}' türündeki belgeler otomatik okunamıyor.";
+
+        var (_, error) = await GetOrExtractAsync(doc);
+        return error;
+    }
+
+    // API cevabı: belgeden hangi alanlar okundu, hangileri boş/okunamadı, imza-kaşe ve onay kutusu durumu
+    public async Task<DocumentAnalysis> GetAnalysisAsync(Document doc, string? error, bool pending)
+    {
+        var e = await GetAsync(doc.Id, DataSource.Extracted);
+        var result = new DocumentAnalysis
+        {
+            DocumentId = doc.Id,
+            FileName = doc.OriginalFileName,
+            Status = doc.Status.ToString(),
+            Ready = e != null,
+            Pending = pending && e == null,
+            Error = e == null ? error : null,
+            ReadByOcr = e?.ReadByOcr ?? false
+        };
+        if (e == null) return result;
+
+        void Add(string section, string field, string? value, bool optional = false) =>
+            result.Fields.Add(new AnalysisField(section, field, value, string.IsNullOrWhiteSpace(value), optional));
+
+        Add("Öğrenci", "Ad Soyad", e.FullName);
+        Add("Öğrenci", "Kimlik No", e.NationalId);
+        Add("Öğrenci", "Uyruk", e.Nationality);
+        Add("Öğrenci", "Öğrenci No", e.StudentNo);
+        Add("Öğrenci", "Doğum Tarihi", e.BirthDate?.ToString("dd.MM.yyyy"));
+        Add("Öğrenci", "Bölüm", e.Department);
+        Add("Öğrenci", "Öğretim Yılı", e.AcademicTerm);
+        Add("Öğrenci", "E-posta", e.Email);
+        Add("Öğrenci", "Telefon", e.Phone);
+        Add("Öğrenci", "İkametgâh Adresi", e.Address);
+        Add("Öğrenci", "Önceki Staj Günü", e.PreviousInternshipDays?.ToString());
+        Add("Öğrenci", "Sağlık Yardım Statüsü", e.HealthStatus, optional: e.ReadByOcr);   // Kutucuk OCR ile okunmuyor
+        Add("Staj Yeri", "Firma Adı", e.CompanyName);
+        Add("Staj Yeri", "Firma Adresi", e.CompanyAddress);
+        Add("Staj Yeri", "Firma Telefonu", e.CompanyPhone);
+        Add("Staj Yeri", "Firma Faks", e.CompanyFax, optional: true);
+        Add("Staj Yeri", "Firma E-posta", e.CompanyEmail);
+        Add("Staj Yeri", "Mühendis Sayısı", e.EngineerCount?.ToString());
+        Add("Staj Yeri", "Staj Başlangıç", e.InternshipStart?.ToString("dd.MM.yyyy"));
+        Add("Staj Yeri", "Staj Bitiş", e.InternshipEnd?.ToString("dd.MM.yyyy"));
+        Add("Staj Yeri", "Staj Gün Sayısı", e.WorkDaysCount?.ToString());
+        Add("İşveren", "Adı Soyadı", e.EmployerName);
+        Add("İşveren", "Görev / Unvanı", e.EmployerTitle);
+        Add("İşveren", "E-posta", e.EmployerEmail);
+        Add("İşveren", "Telefon", e.EmployerPhone);
+        Add("İşveren", "İmza / Kaşe", e.HasStamp switch { true => "Var", false => null, null => "Belirlenemedi" });
+        Add("Onaylar", "Öğrenci ve danışman onay kutuları",
+            e.ApprovalsEmpty switch { true => "Boş (doğru)", false => "Doldurulmuş", null => "Kontrol edilmedi" });
+
+        result.Issues = DocumentIntegrityCheck.Check(e).ToList();
+        return result;
+    }
+
+    // Aynı belge aynı anda iki yerden (arka plan işçisi ve form kaydı) okunmasın diye belge başına kilit
+    private static readonly ConcurrentDictionary<int, SemaphoreSlim> ExtractLocks = new();
+
     // Belge bir kez okunur ve sonuç veritabanına kaydedilir; sonraki seferlerde oradan alınır
     private async Task<(Ek16Data? Data, string? Error)> GetOrExtractAsync(Document doc)
+    {
+        var gate = ExtractLocks.GetOrAdd(doc.Id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try
+        {
+            return await ExtractOnceAsync(doc);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<(Ek16Data? Data, string? Error)> ExtractOnceAsync(Document doc)
     {
         var existing = await GetAsync(doc.Id, DataSource.Extracted);
         if (existing != null) return (existing, null);
@@ -186,4 +275,20 @@ public class Ek16Service
         await _db.SaveChangesAsync();
         return (data, null);
     }
+}
+
+// API cevabı (JSON olarak döner): /api/analysis/{belgeId}
+public record AnalysisField(string Section, string Field, string? Value, bool Empty, bool Optional);
+
+public class DocumentAnalysis
+{
+    public int DocumentId { get; set; }
+    public string FileName { get; set; } = "";
+    public string Status { get; set; } = "";
+    public bool Ready { get; set; }          // Belge okundu mu?
+    public bool Pending { get; set; }        // Arka planda okunmayı bekliyor mu?
+    public string? Error { get; set; }
+    public bool ReadByOcr { get; set; }
+    public List<AnalysisField> Fields { get; set; } = new();
+    public List<ValidationIssue> Issues { get; set; } = new();
 }

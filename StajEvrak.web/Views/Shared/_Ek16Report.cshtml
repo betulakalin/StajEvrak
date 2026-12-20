@@ -63,9 +63,9 @@
 
         @if (Model.DatasetComparison.Any())
         {
-            <h6>Veri seti ile form karşılaştırması</h6>
+            <h6>Veri seti ile @(Model.DatasetBasis == "Belgede" ? "belge" : "form") karşılaştırması</h6>
             <table class="table table-sm">
-                <thead><tr><th>Alan</th><th>Veri Setinde</th><th>Formda</th><th></th></tr></thead>
+                <thead><tr><th>Alan</th><th>Veri Setinde</th><th>@Model.DatasetBasis</th><th></th></tr></thead>
                 <tbody>
                     @foreach (var i in Model.DatasetComparison)
                     {
