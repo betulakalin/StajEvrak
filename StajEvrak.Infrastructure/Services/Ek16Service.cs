@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using StajEvrak.Core.Entities;
 using StajEvrak.Core.Interfaces;
@@ -137,10 +137,25 @@ public class Ek16Service
                                "Otomatik karşılaştırma için belgeyi Word (.docx), PDF, JPEG veya PNG olarak yükleyin.");
 
         // 2) Veri seti ile form
+        // Kayıt önce hesabın öğrenci numarasıyla, bulunamazsa belgedeki / formdaki numarayla aranır.
+        // Numaralardaki baştaki/sondaki boşluklar eşleşmeyi bozmasın diye kırpılır.
         var student = await _db.Students.FindAsync(doc.StudentId);
-        var record = student == null
-            ? null
-            : await _db.StudentRecords.FirstOrDefaultAsync(r => r.StudentNo == student.StudentNo);
+        var candidateNos = new[] { student?.StudentNo, extracted?.StudentNo, manual.StudentNo }
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!.Trim())
+            .Distinct()
+            .ToList();
+
+        StudentRecord? record = null;
+        foreach (var no in candidateNos)
+        {
+            record = await _db.StudentRecords.FirstOrDefaultAsync(r => r.StudentNo.Trim() == no);
+            if (record != null) break;
+        }
+
+        if (record != null && student != null && student.StudentNo.Trim() != record.StudentNo.Trim())
+            report.Warnings.Add($"Hesabınızdaki öğrenci numarası ({student.StudentNo}) veri setinde yok; " +
+                                $"belgedeki numara ({record.StudentNo}) ile eşleştirildi.");
 
         // Madde 4.3: Ek-16'daki bilgiler veri setiyle karşılaştırılır (belge okunamadıysa formdaki bilgiler)
         if (record == null)
